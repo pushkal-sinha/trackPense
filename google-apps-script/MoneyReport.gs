@@ -114,6 +114,19 @@ function refreshMoneyReport_(ss) {
   if (ledger.length) ledgerSh.getRange(2,4,ledger.length,1).setNumberFormat(currency);
   ledgerSh.setFrozenRows(1); ledgerSh.autoResizeColumns(1,7);
 
+  // Monthly views are regenerated from the ledger, including empty months.
+  // Keep source edits in the app/raw tabs, not in these report tabs.
+  months.forEach((month, i) => {
+    const sh = report(month + " " + year);
+    const prefix = year + "-" + String(i + 1).padStart(2, "0");
+    const entries = ledger.filter(row => String(row[0]).slice(0, 7) === prefix);
+    header(sh, 1, ["Date","Type","Name","Amount (₹)","Order ID","From Account","To Account"]);
+    write(sh, 2, entries);
+    if (entries.length) sh.getRange(2,4,entries.length,1).setNumberFormat(currency);
+    sh.setFrozenRows(1);
+    sh.autoResizeColumns(1,7);
+  });
+
   const dash = report("Money Dashboard");
   dash.getRange("A1:D1").merge().setValue("Money Dashboard " + year).setFontSize(18).setFontWeight("bold");
   header(dash,3,["Income","Expense","Investment","Savings"]);
