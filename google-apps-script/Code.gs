@@ -115,6 +115,7 @@ function doPost(e) {
         updated += result.updated;
       });
       refreshDerivedTabs_(ss);
+      refreshMoneyReport_(ss);
     } finally {
       lock.releaseLock();
     }
