@@ -1417,11 +1417,17 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
 @Composable
 private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>) {
     val today = LocalDate.now()
-    val years = (transactions.mapNotNull { runCatching { LocalDate.parse(it.transactionDate.take(10)).year }.getOrNull() } + today.year).distinct().sortedDescending()
+    val recordedYears = transactions.mapNotNull { runCatching { LocalDate.parse(it.transactionDate.take(10)).year }.getOrNull() }.distinct().sortedDescending()
+    val years = (recordedYears + today.year).distinct().sortedDescending()
     val months = (1..12).map { it to java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) }
     var level by remember { mutableStateOf("Overall") }
     var selectedYear by remember { mutableIntStateOf(today.year) }
     var selectedMonth by remember { mutableIntStateOf(today.monthValue) }
+    LaunchedEffect(recordedYears) {
+        if (recordedYears.isNotEmpty() && selectedYear !in recordedYears) {
+            selectedYear = recordedYears.first()
+        }
+    }
     var yearMenu by remember { mutableStateOf(false) }
     var monthMenu by remember { mutableStateOf(false) }
 
@@ -1436,7 +1442,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     val periodIncome = periodTransactions.filter { it.transactionType == "income" }.sumOf { it.amount }
     val periodExpenses = periodTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
     val periodInvestments = periodTransactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
-    val netSavings = periodIncome - periodExpenses - periodInvestments
+    // Investments are allocations of savings, not day-to-day expenses. Keep the savings\n    // calculation identical at Overall, Yearly and Monthly levels.\n    val netSavings = periodIncome - periodExpenses
     val savingsRate = if (periodIncome > 0.0) netSavings / periodIncome * 100.0 else 0.0
     val categoryGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { it.category.ifBlank { "Other" } }
@@ -1530,7 +1536,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("NET SAVINGS", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Text(money.format(netSavings), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(periodLabel + " · Income minus expenses and investments", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
+                    Text(periodLabel + " · Income minus expenses; investments shown separately", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(color = Color.White.copy(alpha = .2f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
