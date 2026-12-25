@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
     private var workbookStatus by mutableStateOf("Choose a folder to create your Excel workbook.")
     private var workbookSyncing = false
     private var workbookSyncRequestedAgain = false
+    @Volatile private var resetInProgress = false
     private val dao by lazy { TrackPenseDatabase.get(this).dao() }
     private lateinit var credentialLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
     private var appLockEnabled by mutableStateOf(false)
@@ -115,6 +117,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun queueWorkbookSync() {
+        if (resetInProgress) return
         val folder = workbookFolderUri
         val selectedFile = workbookFileUri
         if (folder == null && selectedFile == null) {
@@ -130,6 +133,7 @@ class MainActivity : ComponentActivity() {
             try {
                 do {
                     workbookSyncRequestedAgain = false
+                    if (resetInProgress) break
                     val activeFolder = workbookFolderUri
                     val activeFile = workbookFileUri
                     if (activeFolder == null && activeFile == null) break
@@ -223,7 +227,11 @@ class MainActivity : ComponentActivity() {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
                     TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
+                        resetInProgress = true
                         lifecycleScope.launch {
+                            // Wait for any sync already in progress before clearing the database or workbook.
+                            while (workbookSyncing) delay(50)
+                            workbookSyncRequestedAgain = false
                             var workbookDeleted = true
                             runCatching {
                                 val folderUri = workbookFolderUri
@@ -244,12 +252,13 @@ class MainActivity : ComponentActivity() {
                             }
                             workbookFolderUri = null
                             workbookFileUri = null
-                            preferences.edit().clear().apply()
+                            preferences.edit().clear().commit()
                             profileName = ""
                             appLockEnabled = false
                             appUnlocked = true
                             workbookStatus = "Choose a folder to create your Excel workbook."
                             themeMode = "System"
+                            resetInProgress = false
                             val resetMessage = if (workbookDeleted) "App data and connected workbook reset." else "App data reset, but the workbook could not be deleted. Delete it from your files before reconnecting."
                             Toast.makeText(this@MainActivity, resetMessage, Toast.LENGTH_LONG).show()
                             onResetComplete()
