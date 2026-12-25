@@ -38,7 +38,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
             return
         }
         val action = intent.action
-        if (action !in setOf(ACTION_TYPE, ACTION_DIGIT, ACTION_CATEGORY, ACTION_ACCOUNT, ACTION_DATE, ACTION_TARGET, ACTION_SAVE)) {
+        if (action == null || action !in setOf(ACTION_TYPE, ACTION_DIGIT, ACTION_CATEGORY, ACTION_ACCOUNT, ACTION_DATE, ACTION_TARGET, ACTION_SAVE)) {
             super.onReceive(context, intent)
             return
         }
