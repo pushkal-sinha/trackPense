@@ -183,7 +183,6 @@ private fun TrackPenseApp(
                 }
             }
         },
-        },
         floatingActionButton = {
             if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS) {
                 FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
