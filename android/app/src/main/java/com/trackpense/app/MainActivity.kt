@@ -636,12 +636,12 @@ private fun TrackPenseApp(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 1200.dp).fillMaxSize().nestedScroll(refreshConnection)) {
                         when (tab) {
-                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, profileName,
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, investmentHoldings, profileName,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
@@ -2577,7 +2577,7 @@ private fun TransactionDialog(
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var selectedInvestmentId by remember(initial?.transactionId) { mutableStateOf(initial?.investmentId) }
+    var selectedInvestmentId by remember(initial?.transactionId, holdings) { mutableStateOf(initial?.investmentId ?: holdings.firstOrNull { it.name.equals(initial?.category, true) }?.investmentId ?: holdings.firstOrNull { it.category.equals(initial?.category, true) }?.investmentId) }
     var investmentExpanded by remember { mutableStateOf(false) }
 
     val categories = transactionCategories(type)
