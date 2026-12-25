@@ -352,7 +352,7 @@ private fun TrackPenseApp(
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } } { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value -> scope.launch {
@@ -381,10 +381,7 @@ private fun TrackPenseApp(
                                 onSync = onDataChanged, syncing = false)
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
-                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch {
-                                dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
-                                onDataChanged()
-                            } }
+                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value -> scope.launch {
                                 dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged()
                             } }
