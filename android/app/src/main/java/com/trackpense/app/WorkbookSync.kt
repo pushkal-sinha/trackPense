@@ -357,8 +357,8 @@ object WorkbookSync {
                     ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
                     writeAssets(assetsSheet, dao.allAssets(), conflictIds)
                     writeDebts(book.getSheet("Debts"), dao.allDebts())
-                    writeInvestmentValuations(book.getSheet("Investment Valuations"), dao.allInvestmentValuations())
-                    writeDebtValuations(book.getSheet("Debt History"), dao.allDebtValuations())
+                    writeInvestmentValuations(book.getSheet("Investment Valuations"), dao.allInvestmentValuations(), dao.allInvestments())
+                    writeDebtValuations(book.getSheet("Debt History"), dao.allDebtValuations(), dao.allDebts())
 
                     if (file == null) {
                         file = folder!!.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
@@ -487,21 +487,23 @@ object WorkbookSync {
         }
     }
 
-    private fun writeInvestmentValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<InvestmentValuationEntity>) {
+    private fun writeInvestmentValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<InvestmentValuationEntity>, holdings: List<InvestmentEntity>) {
+        val names = holdings.associate { it.investmentId to it.name }
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
         items.sortedBy { it.asOnDate }.forEach { item ->
             val row = existing[item.investmentId + "|" + item.asOnDate] ?: sheet.createRow(nextRow(sheet))
-            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.num(3, item.value); row.text(4, item.createdAt)
+            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty()); row.num(3, item.value); row.text(4, item.createdAt)
         }
     }
 
-    private fun writeDebtValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<DebtValuationEntity>) {
+    private fun writeDebtValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<DebtValuationEntity>, debts: List<DebtEntity>) {
+        val details = debts.associateBy { it.debtId }
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
         items.sortedBy { it.asOnDate }.forEach { item ->
             val row = existing[item.debtId + "|" + item.asOnDate] ?: sheet.createRow(nextRow(sheet))
-            row.text(0, item.asOnDate); row.text(1, item.debtId); row.num(4, item.outstandingAmount); row.text(5, item.createdAt)
+            row.text(0, item.asOnDate); row.text(1, item.debtId); row.text(2, details[item.debtId]?.title.orEmpty()); row.text(3, details[item.debtId]?.direction.orEmpty()); row.num(4, item.outstandingAmount); row.text(5, item.createdAt)
         }
     }
 
