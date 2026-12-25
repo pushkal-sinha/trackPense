@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -52,7 +53,7 @@ private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
+    HOME("Home"), ACTIVITY("Activity"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
 }
 
 private fun categoryIcon(category: String) = when (category.lowercase()) {
@@ -91,6 +92,7 @@ private fun categoryIcon(category: String) = when (category.lowercase()) {
 private fun tabIcon(item: AppTab) = when (item) {
     AppTab.HOME -> Icons.Default.Home
     AppTab.ACTIVITY -> Icons.Default.ReceiptLong
+    AppTab.RECURRING -> Icons.Default.Repeat
     AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
     AppTab.ASSETS -> Icons.Default.Inventory2
     AppTab.INVESTMENTS -> Icons.Default.TrendingUp
