@@ -1,0 +1,515 @@
+package com.trackpense.app
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.apache.poi.ss.usermodel.Cell
+import org.apache.poi.ss.usermodel.CellType
+import org.apache.poi.ss.usermodel.DataFormatter
+import org.apache.poi.ss.usermodel.DateUtil
+import org.apache.poi.ss.usermodel.Row
+import org.apache.poi.ss.usermodel.Workbook
+import org.apache.poi.ss.usermodel.WorkbookFactory
+import org.apache.poi.xssf.usermodel.XSSFWorkbook
+import java.security.MessageDigest
+import java.time.LocalDateTime
+import java.util.UUID
+import java.time.ZoneId
+
+data class WorkbookSyncResult(
+    val importedTransactions: Int,
+    val importedAccounts: Int,
+    val importedAssets: Int,
+    val conflicts: Int,
+    val message: String
+)
+
+/**
+ * Two-way XLSX bridge. Room remains the app's working database.
+ * IDs and snapshots are stored in extra columns so normal user-facing columns stay intact.
+ */
+object WorkbookSync {
+    // Android does not provide the StAX implementation expected by Apache POI.
+    // Register the Aalto implementation bundled with poi-android before POI
+    // initializes ZipMarshaller / OPC package marshalling classes.
+    init {
+        System.setProperty(
+            "org.apache.poi.javax.xml.stream.XMLInputFactory",
+            "com.fasterxml.aalto.stax.InputFactoryImpl"
+        )
+        System.setProperty(
+            "org.apache.poi.javax.xml.stream.XMLOutputFactory",
+            "com.fasterxml.aalto.stax.OutputFactoryImpl"
+        )
+        System.setProperty(
+            "org.apache.poi.javax.xml.stream.XMLEventFactory",
+            "com.fasterxml.aalto.stax.EventFactoryImpl"
+        )
+    }
+
+    private const val FILE_NAME = "TrackPense Finance Tracker.xlsx"
+    private val formatter = DataFormatter()
+
+    suspend fun sync(context: Context, treeUri: Uri, dao: TrackPenseDao): Result<WorkbookSyncResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val folder = DocumentFile.fromTreeUri(context, treeUri)
+                    ?: error("The selected folder is no longer available. Select it again in Settings.")
+                require(folder.isDirectory) { "The selected location is not a folder." }
+
+                var file = folder.findFile(FILE_NAME)
+                val workbook = if (file == null) {
+                    XSSFWorkbook().also { createTemplate(it) }
+                } else {
+                    val input = context.contentResolver.openInputStream(file.uri)
+                        ?: error("Could not read the Excel workbook. Check folder access.")
+                    input.use { WorkbookFactory.create(it) }
+                }
+
+                workbook.use { book ->
+                    ensureSheets(book)
+                    val transactionSheet = book.getSheet("Transactions")
+                    val accountSheet = book.getSheet("Accounts")
+                    val transferSheet = book.getSheet("Transfers")
+
+                    val localTransactions = dao.allTransactions().associateBy { it.transactionId }.toMutableMap()
+                    val localAccounts = dao.allAccounts().associateBy { it.accountId }.toMutableMap()
+                    var importedTransactions = 0
+                    var importedAccounts = 0
+                    var importedAssets = 0
+                    var conflicts = 0
+                    val conflictIds = mutableSetOf<String>()
+
+                    // Read account rows. Row 3 is the header in the supplied workbook.
+                    for (rowIndex in 3..accountSheet.lastRowNum) {
+                        val row = accountSheet.getRow(rowIndex) ?: continue
+                        val name = row.string(0)
+                        if (name.isBlank()) continue
+                        val id = row.string(7).ifBlank { localAccounts.values.firstOrNull { it.accountName.equals(name, true) }?.accountId ?: UUID.randomUUID().toString() }
+                        val stamp = row.string(8)
+                        val snapshot = row.string(9)
+                        val currentHash = hash(listOf(name, row.string(1), row.string(2), row.string(3),
+                            row.string(4), row.string(5), row.string(6)))
+                        if (row.string(7).isBlank()) {
+                            row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, currentHash)
+                        }
+                        val old = localAccounts[id]
+                        val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
+                        if (changedInWorkbook && old != null && old.updatedAt > stamp) {
+                            conflicts++
+                            conflictIds.add(id)
+                            continue
+                        }
+                        if (old == null || changedInWorkbook) {
+                            val now = LocalDateTime.now().toString()
+                            val item = AccountEntity(
+                                accountId = id,
+                                accountName = name,
+                                institution = row.string(1),
+                                accountType = row.string(2).ifBlank { "bank" },
+                                currency = row.string(3).ifBlank { "INR" },
+                                openingBalance = row.number(4),
+                                isActive = true,
+                                createdAt = old?.createdAt ?: now,
+                                updatedAt = now,
+                                notes = row.string(6)
+                            )
+                            dao.insertAccount(item)
+                            row.text(8, now)
+                            row.text(9, currentHash)
+                            localAccounts[id] = item
+                            importedAccounts++
+                        }
+                    }
+
+                    // Transactions are stored in the familiar A:N layout; O:Q are sync metadata.
+                    for (rowIndex in 3..transactionSheet.lastRowNum) {
+                        val row = transactionSheet.getRow(rowIndex) ?: continue
+                        val date = row.date(0)
+                        val category = row.string(4)
+                        val accountName = row.string(8)
+                        val income = row.number(6)
+                        val expense = row.number(7)
+                        if (date.isBlank() || (income <= 0.0 && expense <= 0.0)) continue
+                        val typeFromColumns = if (income > 0.0) "income" else "expense"
+                        val id = row.string(14).ifBlank {
+                            localTransactions.values.firstOrNull {
+                                it.transactionDate == date && it.transactionType == typeFromColumns &&
+                                    it.amount == (if (income > 0.0) income else expense) &&
+                                    it.accountName.equals(accountName, true) && it.category.equals(category, true)
+                            }?.transactionId ?: UUID.randomUUID().toString()
+                        }
+                        val stamp = row.string(15)
+                        val snapshot = row.string(16)
+                        val values = transactionValues(row)
+                        val currentHash = hash(values)
+                        if (row.string(14).isBlank()) {
+                            row.text(14, id); row.text(15, LocalDateTime.now().toString()); row.text(16, currentHash)
+                        }
+                        val old = localTransactions[id]
+                        val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
+                        if (changedInWorkbook && old != null && old.updatedAt > stamp) {
+                            conflicts++
+                            conflictIds.add(id)
+                            continue
+                        }
+                        if (old == null || changedInWorkbook) {
+                            val now = LocalDateTime.now().toString()
+                            val item = TransactionEntity(
+                                transactionId = id,
+                                transactionDate = date,
+                                transactionTime = "12:00:00",
+                                createdAt = old?.createdAt ?: now,
+                                updatedAt = now,
+                                transactionType = if (income > 0.0) "income" else "expense",
+                                amount = if (income > 0.0) income else expense,
+                                accountId = localAccounts.values.firstOrNull { it.accountName == accountName }?.accountId ?: "default",
+                                accountName = accountName.ifBlank { "Cash" },
+                                category = category.ifBlank { "Other" },
+                                subcategory = row.string(5),
+                                merchantOrPayee = row.string(3),
+                                paymentMethod = row.string(9),
+                                description = row.string(3),
+                                notes = row.string(12),
+                                referenceNumber = row.string(13),
+                                isRecurring = row.string(11).equals("yes", true) || row.string(11).equals("true", true),
+                                source = "workbook",
+                                synced = true
+                            )
+                            dao.insertTransaction(item)
+                            row.text(15, now)
+                            row.text(16, currentHash)
+                            localTransactions[id] = item
+                            importedTransactions++
+                        }
+                    }
+
+                    // Transfers use their own tab and are represented in the app as transfer transactions.
+                    for (rowIndex in 3..transferSheet.lastRowNum) {
+                        val row = transferSheet.getRow(rowIndex) ?: continue
+                        val date = row.date(0)
+                        val from = row.string(1)
+                        val to = row.string(2)
+                        val amount = row.number(3)
+                        if (date.isBlank() || amount <= 0.0) continue
+                        val id = row.string(7).ifBlank {
+                            localTransactions.values.firstOrNull {
+                                it.transactionType == "transfer" && it.transactionDate == date &&
+                                    it.accountName.equals(from, true) && it.amount == amount && it.notes.contains(to, true)
+                            }?.transactionId ?: UUID.randomUUID().toString()
+                        }
+                        val stamp = row.string(8)
+                        val snapshot = row.string(9)
+                        val values = listOf(date, from, to, amount.toString(), row.string(4), row.string(5), row.string(6))
+                        val changed = snapshot.isNotBlank() && snapshot != hash(values)
+                        if (row.string(7).isBlank()) {
+                            row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, hash(values))
+                        }
+                        val old = localTransactions[id]
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++
+                            conflictIds.add(id)
+                            continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = TransactionEntity(
+                                transactionId = id, transactionDate = date, transactionTime = "12:00:00",
+                                createdAt = old?.createdAt ?: now, updatedAt = now,
+                                transactionType = "transfer", amount = amount,
+                                accountId = localAccounts.values.firstOrNull { it.accountName == from }?.accountId ?: "default",
+                                accountName = from, category = row.string(5).ifBlank { "Transfer" },
+                                notes = "To: $to · " + row.string(6), referenceNumber = row.string(5),
+                                source = "workbook", synced = true
+                            )
+                            dao.insertTransaction(item)
+                            row.text(8, now)
+                            row.text(9, hash(values))
+                            localTransactions[id] = item
+                            importedTransactions++
+                        }
+                    }
+
+                    // Import investment contributions and redemptions from the Investments tab.
+                    val investmentSheet = book.getSheet("Investments")
+                    for (rowIndex in 3..investmentSheet.lastRowNum) {
+                        val row = investmentSheet.getRow(rowIndex) ?: continue
+                        val date = row.date(0)
+                        val name = row.string(1)
+                        val contribution = row.number(5)
+                        val redemption = row.number(6)
+                        if (date.isBlank() || (contribution <= 0.0 && redemption <= 0.0)) continue
+                        val id = row.string(11).ifBlank {
+                            localTransactions.values.firstOrNull {
+                                it.transactionType == "investment" && it.transactionDate == date &&
+                                    it.amount == (if (contribution > 0.0) contribution else redemption) &&
+                                    it.category.equals(name, true)
+                            }?.transactionId ?: UUID.randomUUID().toString()
+                        }
+                        val stamp = row.string(12)
+                        val snapshot = row.string(13)
+                        val values = listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
+                            row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),
+                            row.string(9),row.string(10))
+                        val currentHash = hash(values)
+                        if (row.string(11).isBlank()) {
+                            row.text(11,id); row.text(12,LocalDateTime.now().toString()); row.text(13,currentHash)
+                        }
+                        val old = localTransactions[id]
+                        val changed = snapshot.isNotBlank() && snapshot != currentHash
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++
+                            conflictIds.add(id)
+                            continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = TransactionEntity(
+                                transactionId = id, transactionDate = date, transactionTime = "12:00:00",
+                                createdAt = old?.createdAt ?: now, updatedAt = now,
+                                transactionType = "investment",
+                                amount = if (contribution > 0.0) contribution else redemption,
+                                accountId = localAccounts.values.firstOrNull { it.accountName == row.string(4) }?.accountId ?: "default",
+                                accountName = row.string(4).ifBlank { "Cash" },
+                                category = name.ifBlank { "Investment" },
+                                merchantOrPayee = name, notes = row.string(10),
+                                source = "workbook", synced = true
+                            )
+                            dao.insertTransaction(item)
+                            row.text(12,now); row.text(13,currentHash)
+                            localTransactions[id] = item
+                            importedTransactions++
+                        }
+                    }
+
+                    // Import user-edited assets from the dedicated Assets tab.
+                    val assetsSheetForRead = book.getSheet("Assets")
+                    val localAssets = dao.allAssets().associateBy { it.assetId }.toMutableMap()
+                    for (rowIndex in 3..assetsSheetForRead.lastRowNum) {
+                        val row = assetsSheetForRead.getRow(rowIndex) ?: continue
+                        val name = row.string(0)
+                        if (name.isBlank()) continue
+                        val id = row.string(8).ifBlank {
+                            localAssets.values.firstOrNull {
+                                it.name.equals(name, true) && it.category.equals(row.string(1), true) &&
+                                    it.currentValue == row.number(4)
+                            }?.assetId ?: UUID.randomUUID().toString()
+                        }
+                        val stamp = row.string(9)
+                        val snapshot = row.string(10)
+                        val values = listOf(row.string(0),row.string(1),row.string(2),row.number(3).toString(),
+                            row.number(4).toString(),row.string(5),row.string(6),row.string(7))
+                        val changed = snapshot.isNotBlank() && snapshot != hash(values)
+                        if (row.string(8).isBlank()) {
+                            row.text(8, id); row.text(9, LocalDateTime.now().toString()); row.text(10, hash(values))
+                        }
+                        val old = localAssets[id]
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++
+                            conflictIds.add(id)
+                            continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = AssetEntity(
+                                assetId = id, name = name, category = row.string(1),
+                                purchaseDate = row.date(2), purchaseValue = row.number(3),
+                                currentValue = row.number(4), ownership = row.string(5).ifBlank { "Self" },
+                                location = row.string(6), notes = row.string(7),
+                                createdAt = old?.createdAt ?: now, updatedAt = now
+                            )
+                            dao.insertAsset(item)
+                            row.text(9, now)
+                            row.text(10, hash(values))
+                            localAssets[id] = item
+                            importedAssets++
+                        }
+                    }
+
+                    // Re-read after imports, then upsert workbook rows without disturbing report sheets.
+                    val accounts = dao.allAccounts()
+                    val transactions = dao.allTransactions()
+                    writeAccounts(accountSheet, accounts, conflictIds)
+                    writeTransactions(transactionSheet, transactions.filter { it.transactionType == "income" || it.transactionType == "expense" }, conflictIds)
+                    writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
+                    writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
+                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
+                    ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+                    ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+                    ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
+                    ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Total (₹)"))
+                    ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
+                    ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
+                    ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
+                    ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","This workbook is linked to the TrackPense Android app."))
+                    // A separate Assets tab is added without changing the existing report tabs.
+                    val assetsSheet = book.getSheet("Assets") ?: book.createSheet("Assets")
+                    ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
+                    writeAssets(assetsSheet, dao.allAssets(), conflictIds)
+                    writeInvestmentHoldings(book.getSheet("Investment Holdings"), dao.allInvestments())
+
+                    if (file == null) {
+                        file = folder.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
+                            ?: error("Could not create the Excel workbook in the selected folder.")
+                    }
+                    val output = context.contentResolver.openOutputStream(file!!.uri, "wt")
+                        ?: error("Could not write the Excel workbook. Check folder permissions.")
+                    output.use { book.write(it) }
+                    WorkbookSyncResult(
+                        importedTransactions, importedAccounts, importedAssets, conflicts,
+                        "Workbook updated · $importedTransactions transactions · $importedAccounts accounts · $importedAssets assets imported" +
+                            if (conflicts > 0) " · $conflicts conflicts need review" else ""
+                    )
+                }
+            }
+        }
+
+    private fun createTemplate(book: Workbook) {
+        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Investment Holdings",
+            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring")
+        names.forEach { book.createSheet(it) }
+        ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
+        ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
+        ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+        ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+        ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
+        ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Total (₹)"))
+        ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
+        ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
+    }
+
+    private fun ensureSheets(book: Workbook) {
+        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments",
+            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets")
+        names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
+        ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Investment Holdings"), 2, listOf("Investment Name","Category","Platform","Start Date","Initial Invested (₹)","Current Value (₹)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Assets"), 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
+        book.getSheet("Accounts").setColumnHidden(7, true); book.getSheet("Accounts").setColumnHidden(8, true); book.getSheet("Accounts").setColumnHidden(9, true)
+        listOf(14,15,16).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
+        listOf(7,8,9).forEach { book.getSheet("Transfers").setColumnHidden(it, true) }
+        listOf(11,12,13).forEach { book.getSheet("Investments").setColumnHidden(it, true) }
+        listOf(8,9,10).forEach { book.getSheet("Assets").setColumnHidden(it, true) }
+    }
+
+    private fun ensureHeader(sheet: org.apache.poi.ss.usermodel.Sheet, rowIndex: Int, headers: List<String>) {
+        val row = sheet.getRow(rowIndex) ?: sheet.createRow(rowIndex)
+        headers.forEachIndexed { index, value ->
+            if (row.getCell(index) == null || row.getCell(index).toString().isBlank()) row.createCell(index).setCellValue(value)
+        }
+    }
+
+    private fun writeAccounts(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AccountEntity>, conflicts: Set<String>) {
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
+        items.filterNot { it.accountId in conflicts }.forEach { item ->
+            val row = byId[item.accountId] ?: sheet.createRow(nextRow(sheet))
+            row.text(0,item.accountName); row.text(1,item.institution); row.text(2,item.accountType); row.text(3,item.currency)
+            row.num(4,item.openingBalance); if (row.string(5).isBlank()) row.num(5,item.openingBalance); row.text(6,item.notes)
+            row.text(7,item.accountId); row.text(8,item.updatedAt)
+            row.text(9,hash(listOf(item.accountName,item.institution,item.accountType,item.currency,item.openingBalance.toString(),row.string(5),item.notes)))
+        }
+    }
+
+    private fun writeTransactions(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(14).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
+        items.filterNot { it.transactionId in conflicts }.forEach { item ->
+            val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
+            val income = if (item.transactionType == "income") item.amount else 0.0
+            val expense = if (item.transactionType == "expense" || item.transactionType == "investment") item.amount else 0.0
+            row.text(0,item.transactionDate); row.text(3,item.description.ifBlank { item.merchantOrPayee.ifBlank { item.category } })
+            row.text(4,item.category); row.text(5,item.subcategory); row.num(6,income); row.num(7,expense)
+            row.text(8,item.accountName); row.text(9,item.paymentMethod); row.text(11,if(item.isRecurring) "Yes" else "No")
+            row.text(12,item.notes); row.text(13,item.referenceNumber); row.text(14,item.transactionId); row.text(15,item.updatedAt)
+            row.text(16,hash(transactionValues(row)))
+        }
+    }
+
+    private fun writeInvestments(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(11).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
+        items.filterNot { it.transactionId in conflicts }.forEach { item ->
+            val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
+            row.text(0,item.transactionDate); row.text(1,item.category); row.text(2,"Contribution")
+            row.text(4,item.accountName); row.num(5,item.amount); row.num(6,0.0); row.num(7,0.0); row.num(8,0.0)
+            row.text(10,item.notes); row.text(11,item.transactionId); row.text(12,item.updatedAt)
+            row.text(13,hash(listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
+                row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),row.string(9),row.string(10))))
+        }
+    }
+
+    private fun writeTransfers(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
+        items.filterNot { it.transactionId in conflicts }.forEach { item ->
+            val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
+            val target = Regex("To:\\s*(.*?)\\s*(?:·|$)").find(item.notes)?.groupValues?.getOrNull(1).orEmpty()
+            row.text(0,item.transactionDate); row.text(1,item.accountName); row.text(2,target); row.num(3,item.amount)
+            row.text(5,item.category); row.text(6,item.notes); row.text(7,item.transactionId); row.text(8,item.updatedAt)
+            row.text(9,hash(listOf(item.transactionDate,item.accountName,target,item.amount.toString(),"",item.category,item.notes)))
+        }
+    }
+
+    private fun writeInvestmentHoldings(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<InvestmentEntity>) {
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row -> row.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = row } }
+        items.forEach { item ->
+            val row = byId[item.investmentId] ?: sheet.createRow(nextRow(sheet))
+            row.text(0, item.name); row.text(1, item.category); row.text(2, item.platform)
+            row.text(3, item.purchaseDate); row.num(4, item.initialInvestedAmount); row.num(5, item.currentValue)
+            row.text(6, item.notes); row.text(7, item.investmentId); row.text(8, item.updatedAt)
+            row.text(9, hash(listOf(item.name,item.category,item.platform,item.purchaseDate,item.initialInvestedAmount.toString(),item.currentValue.toString(),item.notes)))
+        }
+    }
+
+    private fun writeAssets(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AssetEntity>, conflicts: Set<String>) {
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(8).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
+        items.filterNot { it.assetId in conflicts }.forEach { item ->
+            val row = byId[item.assetId] ?: sheet.createRow(nextRow(sheet))
+            row.text(0,item.name); row.text(1,item.category); row.text(2,item.purchaseDate); row.num(3,item.purchaseValue)
+            row.num(4,item.currentValue); row.text(5,item.ownership); row.text(6,item.location); row.text(7,item.notes)
+            row.text(8,item.assetId); row.text(9,item.updatedAt)
+            row.text(10,hash(listOf(item.name,item.category,item.purchaseDate,item.purchaseValue.toString(),item.currentValue.toString(),item.ownership,item.location,item.notes)))
+        }
+    }
+
+    private fun transactionValues(row: Row) = listOf(
+        row.string(0), row.string(3), row.string(4), row.string(5), row.number(6).toString(),
+        row.number(7).toString(), row.string(8), row.string(9), row.string(10), row.string(11),
+        row.string(12), row.string(13)
+    )
+
+    private fun nextRow(sheet: org.apache.poi.ss.usermodel.Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
+    private fun Row.string(index: Int): String = getCell(index)?.let { formatter.formatCellValue(it).trim() }.orEmpty()
+    private fun Row.date(index: Int): String {
+        val cell = getCell(index) ?: return ""
+        return if (cell.cellTypeEnum == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+            cell.dateCellValue.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        } else formatter.formatCellValue(cell).trim()
+    }
+    private fun Row.number(index: Int): Double = getCell(index)?.let { c ->
+        when (c.cellTypeEnum) {
+            CellType.NUMERIC -> c.numericCellValue
+            CellType.FORMULA -> runCatching { c.numericCellValue }.getOrDefault(0.0)
+            else -> formatter.formatCellValue(c).replace(",", "").toDoubleOrNull() ?: 0.0
+        }
+    } ?: 0.0
+    private fun Row.text(index: Int, value: String) { cell(index).setCellValue(value) }
+    private fun Row.num(index: Int, value: Double) { cell(index).setCellValue(value) }
+    private fun Row.cell(index: Int): Cell = getCell(index) ?: createCell(index)
+    private fun hash(values: List<String>): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(values.joinToString("|").toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+}
