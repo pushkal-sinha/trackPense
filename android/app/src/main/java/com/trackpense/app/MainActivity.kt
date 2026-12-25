@@ -303,16 +303,6 @@ class MainActivity : ComponentActivity() {
                             preferences.edit().putBoolean("app_lock_enabled", enabled).apply()
                             if (enabled) requestDeviceUnlock()
                         }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
-                        }
                     }
                 }
             }
