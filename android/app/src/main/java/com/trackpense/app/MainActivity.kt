@@ -1422,7 +1422,9 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     val periodIncome = periodTransactions.filter { it.transactionType == "income" }.sumOf { it.amount }
     val periodExpenses = periodTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
     val periodInvestments = periodTransactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
-    // Investments are allocations of savings, not day-to-day expenses. Keep the savings\n    // calculation identical at Overall, Yearly and Monthly levels.\n    val netSavings = periodIncome - periodExpenses
+    // Investments are allocations of savings, not day-to-day expenses.
+    // Keep the savings calculation identical at Overall, Yearly and Monthly levels.
+    val netSavings = periodIncome - periodExpenses
     val savingsRate = if (periodIncome > 0.0) netSavings / periodIncome * 100.0 else 0.0
     val categoryGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { it.category.ifBlank { "Other" } }
