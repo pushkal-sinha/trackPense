@@ -26,7 +26,9 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -149,7 +151,10 @@ private fun TrackPenseApp(
                         syncing = true
                         scope.launch {
                             val pending = dao.pendingTransactions()
-                            val result = SheetsSync.sync(dao.allAccounts(), pending)
+                            val syncAccounts = dao.allAccounts()
+                            val result = withContext(Dispatchers.IO) {
+                                SheetsSync.sync(syncAccounts, pending)
+                            }
                             syncMessage = result.getOrElse { "Sync failed: ${it.message}" }
                             if (result.isSuccess && pending.isNotEmpty()) dao.markSynced(pending.map { it.transactionId })
                             syncing = false
