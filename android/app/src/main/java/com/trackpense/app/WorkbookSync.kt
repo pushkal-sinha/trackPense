@@ -339,6 +339,8 @@ object WorkbookSync {
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
+        ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
@@ -355,6 +357,8 @@ object WorkbookSync {
                     ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
                     writeAssets(assetsSheet, dao.allAssets(), conflictIds)
                     writeDebts(book.getSheet("Debts"), dao.allDebts())
+                    writeInvestmentValuations(book.getSheet("Investment Valuations"), dao.allInvestmentValuations())
+                    writeDebtValuations(book.getSheet("Debt History"), dao.allDebtValuations())
 
                     if (file == null) {
                         file = folder!!.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
@@ -374,7 +378,7 @@ object WorkbookSync {
 
     private fun createTemplate(book: Workbook) {
         val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
-            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring")
+            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Investment Valuations","Debt History")
         names.forEach { book.createSheet(it) }
         ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
@@ -393,7 +397,7 @@ object WorkbookSync {
 
     private fun ensureSheets(book: Workbook) {
         val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
-            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets")
+            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets","Investment Valuations","Debt History")
         names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot"))
@@ -401,6 +405,8 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Assets"), 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
+        ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
         book.getSheet("Accounts").setColumnHidden(7, true); book.getSheet("Accounts").setColumnHidden(8, true); book.getSheet("Accounts").setColumnHidden(9, true)
         listOf(14,15,16).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
         listOf(7,8,9).forEach { book.getSheet("Transfers").setColumnHidden(it, true) }
@@ -478,6 +484,24 @@ object WorkbookSync {
             row.text(6,item.dueDate); row.num(7,item.interestRate); row.text(8,item.notes)
             row.text(9,item.debtId); row.text(10,item.updatedAt)
             row.text(11,hash(listOf(item.title,item.direction,item.personOrInstitution,item.originalAmount.toString(),item.outstandingAmount.toString(),item.startDate,item.dueDate,item.interestRate.toString(),item.notes)))
+        }
+    }
+
+    private fun writeInvestmentValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<InvestmentValuationEntity>) {
+        val existing = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
+        items.sortedBy { it.asOnDate }.forEach { item ->
+            val row = existing[item.investmentId + "|" + item.asOnDate] ?: sheet.createRow(nextRow(sheet))
+            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.num(3, item.value); row.text(4, item.createdAt)
+        }
+    }
+
+    private fun writeDebtValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<DebtValuationEntity>) {
+        val existing = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
+        items.sortedBy { it.asOnDate }.forEach { item ->
+            val row = existing[item.debtId + "|" + item.asOnDate] ?: sheet.createRow(nextRow(sheet))
+            row.text(0, item.asOnDate); row.text(1, item.debtId); row.num(4, item.outstandingAmount); row.text(5, item.createdAt)
         }
     }
 
