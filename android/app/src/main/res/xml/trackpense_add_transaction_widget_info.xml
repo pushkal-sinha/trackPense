@@ -2,7 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/trackpense_widget_description"
     android:initialLayout="@layout/widget_add_transaction"
-    android:minWidth="250dp"
+    android:minWidth="280dp"
     android:minHeight="450dp"
     android:minResizeWidth="220dp"
     android:minResizeHeight="450dp"
