@@ -395,7 +395,7 @@ object WorkbookSync {
                     writeYearlyTracking(book.getSheet("Yearly Tracking"), transactions)
                     writeYearlyReport(book.getSheet("Yearly Report"), transactions)
                     writeCategoryAnalysis(book.getSheet("Category Analysis"), transactions)
-                    writeNetWorth(book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster, transactions)
+                    writeNetWorth(book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
                     writeRecurring(book.getSheet("Recurring"), recurringMaster)
                     writeDashboard(book.getSheet("Dashboard"), transactions, accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
                     val profileDataRow = book.getSheet("Profile").getRow(0) ?: book.getSheet("Profile").createRow(0)
@@ -519,6 +519,7 @@ object WorkbookSync {
         items.filterNot { it.accountId in conflicts }.forEach { item ->
             val row = byId[item.accountId] ?: sheet.createRow(nextRow(sheet))
             row.text(0,item.accountName); row.text(1,item.institution); row.text(2,item.accountType); row.text(3,item.currency)
+            row.cell(5).setCellValue("Current Balance (calculated)")
             row.num(4,item.openingBalance)
             row.num(5, balances[item.accountId] ?: item.openingBalance)
             row.text(6,item.notes)
@@ -623,8 +624,7 @@ object WorkbookSync {
         accountBalances: Map<String, Double>,
         assets: List<AssetEntity>,
         investments: List<InvestmentEntity>,
-        debts: List<DebtEntity>,
-        transactions: List<TransactionEntity>
+        debts: List<DebtEntity>
     ) {
         val rows = mutableListOf<List<Any>>()
         accounts.forEach { rows.add(listOf(it.accountName, "Account", accountBalances[it.accountId] ?: it.openingBalance, it.institution)) }
@@ -738,11 +738,16 @@ object WorkbookSync {
         }
     }
 
-    private fun transactionValues(row: Row) = listOf(
-        row.string(0), row.string(3), row.string(4), row.string(5), row.number(6).toString(),
-        row.number(7).toString(), row.string(8), row.string(9), row.string(10), row.string(11),
-        row.string(12), row.string(13), row.string(17), row.string(18), row.number(19).toString()
-    )
+    private fun transactionValues(row: Row): List<String> {
+        val legacyValues = listOf(
+            row.string(0), row.string(3), row.string(4), row.string(5), row.number(6).toString(),
+            row.number(7).toString(), row.string(8), row.string(9), row.string(10), row.string(11),
+            row.string(12), row.string(13), row.string(17), row.string(18)
+        )
+        // Preserve the previous snapshot format for existing workbooks until their rows
+        // have been rewritten with the canonical Amount column.
+        return if (row.string(19).isBlank()) legacyValues else legacyValues + row.number(19).toString()
+    }
 
     private fun nextRow(sheet: org.apache.poi.ss.usermodel.Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
     private fun Row.string(index: Int): String = getCell(index)?.let { formatter.formatCellValue(it).trim() }.orEmpty()
