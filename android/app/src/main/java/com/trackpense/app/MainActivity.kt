@@ -3,6 +3,8 @@ package com.trackpense.app
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.app.KeyguardManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -61,6 +63,16 @@ class MainActivity : ComponentActivity() {
     private var workbookSyncing = false
     private var workbookSyncRequestedAgain = false
     private val dao by lazy { TrackPenseDatabase.get(this).dao() }
+    private lateinit var credentialLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
+    private var appLockEnabled by mutableStateOf(false)
+    private var appUnlocked by mutableStateOf(true)
+    private var lockPromptLaunched = false
+
+    private fun requestDeviceUnlock() {
+        val manager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        val prompt = manager.createConfirmDeviceCredentialIntent("Unlock TrackPense", "Verify your device to access financial data")
+        if (prompt != null && !lockPromptLaunched) { lockPromptLaunched = true; credentialLauncher.launch(prompt) }
+    }
 
     private fun queueWorkbookSync() {
         val folder = workbookFolderUri
@@ -93,11 +105,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (appLockEnabled && !appUnlocked) requestDeviceUnlock()
         if (workbookFolderUri != null) queueWorkbookSync()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        val preferences = getSharedPreferences("trackpense", MODE_PRIVATE)
+        appLockEnabled = preferences.getBoolean("app_lock_enabled", false)
+        appUnlocked = !appLockEnabled
+        credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            lockPromptLaunched = false
+            appUnlocked = result.resultCode == RESULT_OK
+        }
         workbookFolderUri = getSharedPreferences("trackpense", MODE_PRIVATE)
             .getString("workbook_folder_uri", null)?.let(Uri::parse)
         val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -131,10 +152,19 @@ class MainActivity : ComponentActivity() {
                 background = Cream, surface = Color.White, onSurface = Ink
             )
             MaterialTheme(colorScheme = colors) {
-                TrackPenseApp(
-                    dao, themeMode, { themeMode = it }, { queueWorkbookSync() },
-                    workbookStatus, { folderPicker.launch(workbookFolderUri) }
-                )
+                if (appLockEnabled && !appUnlocked) {
+                    LockScreen(onUnlock = { requestDeviceUnlock() })
+                } else {
+                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, { folderPicker.launch(workbookFolderUri) }, appLockEnabled) { enabled ->
+                        val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+                        if (enabled && !keyguard.isDeviceSecure) Toast.makeText(this@MainActivity, "Set a screen lock on your device first.", Toast.LENGTH_LONG).show()
+                        else {
+                            appLockEnabled = enabled; appUnlocked = !enabled
+                            preferences.edit().putBoolean("app_lock_enabled", enabled).apply()
+                            if (enabled) requestDeviceUnlock()
+                        }
+                    }
+                }
             }
         }
     }
@@ -148,7 +178,9 @@ private fun TrackPenseApp(
     onThemeChange: (String) -> Unit,
     onDataChanged: () -> Unit,
     workbookStatus: String,
-    onChooseFolder: () -> Unit
+    onChooseFolder: () -> Unit,
+    appLockEnabled: Boolean,
+    onAppLockChange: (Boolean) -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
     var showEntry by remember { mutableStateOf(false) }
@@ -225,7 +257,7 @@ private fun TrackPenseApp(
                 }
             }
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
-            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged)
+            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
         }
                 }
             }
@@ -940,7 +972,7 @@ private fun InsightLine(label: String, value: String) {
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit) {
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         item { PageHeader("Settings", "Make TrackPense work your way") }
         item {
@@ -987,13 +1019,36 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                 }
             }
         }
-        item { SettingsRow(Icons.Default.Security, "Privacy & security", "App lock and encrypted backups", "Coming soon") }
+        item {
+            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Security, null, tint = Green)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("App lock", fontWeight = FontWeight.SemiBold)
+                        Text("Require your device PIN, pattern or biometrics when reopening TrackPense.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = appLockEnabled, onCheckedChange = onAppLockChange)
+                }
+            }
+        }
         item { SettingsRow(Icons.Default.Widgets, "Home screen widgets", "Quick balance and add transaction", "Coming soon") }
         item { SettingsRow(Icons.Default.Info, "About TrackPense", "Your money, in balance.", "Version 0.1.0") }
         if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.Lock, null, tint = Green, modifier = Modifier.size(52.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("TrackPense is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Verify your device to view your financial information.", color = Muted)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onUnlock) { Text("Unlock with device security") }
+    }
+}
 @Composable
 private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, status: String) {
     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
