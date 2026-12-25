@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -245,7 +247,9 @@ class MainActivity : ComponentActivity() {
                                     if (workbook != null) workbookDeleted = workbook.delete()
                                 }
                             }.onFailure { workbookDeleted = false }
-                            TrackPenseDatabase.get(this@MainActivity).clearAllTables()
+                            withContext(Dispatchers.IO) {
+                                TrackPenseDatabase.get(this@MainActivity).clearAllTables()
+                            }
                             runCatching {
                                 workbookFolderUri?.let { contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
                                 workbookFileUri?.let { contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
