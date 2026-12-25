@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
@@ -321,6 +322,7 @@ private fun TrackPenseApp(
     onAppLockChange: (Boolean) -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
+    var activityAccount by remember { mutableStateOf<String?>(null) }
     var showNavigationMenu by remember { mutableStateOf(false) }
     var tabletSidebarExpanded by remember { mutableStateOf(true) }
     var showEntry by remember { mutableStateOf(false) }
@@ -521,7 +523,7 @@ private fun TrackPenseApp(
                                 onSync = onDataChanged, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
@@ -531,7 +533,7 @@ private fun TrackPenseApp(
                                     updatedAt = LocalDateTime.now().toString()
                                 ))
                             } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
-                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
@@ -575,7 +577,7 @@ private fun TrackPenseApp(
                                 onSync = onDataChanged, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
@@ -585,7 +587,7 @@ private fun TrackPenseApp(
                                     updatedAt = LocalDateTime.now().toString()
                                 ))
                             } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
-                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
@@ -1249,14 +1251,39 @@ private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.g
 }
 
 @Composable
-private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, onDelete: (TransactionEntity) -> Unit, onUpdate: (TransactionEntity) -> Unit) {
+private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, initialAccount: String? = null, onDelete: (TransactionEntity) -> Unit, onUpdate: (TransactionEntity) -> Unit) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
+    var accountFilter by remember(initialAccount) { mutableStateOf(initialAccount ?: "All") }
+    var categoryFilter by remember { mutableStateOf("All") }
+    var period by remember { mutableStateOf("All time") }
+    var minAmount by remember { mutableStateOf("") }
+    var maxAmount by remember { mutableStateOf("") }
+    var showFilters by remember { mutableStateOf(false) }
+    var accountMenu by remember { mutableStateOf(false) }
+    var categoryMenu by remember { mutableStateOf(false) }
+    var periodMenu by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
     var editingTarget by remember { mutableStateOf<TransactionEntity?>(null) }
-    val filtered = transactions.filter {
-        (filter == "All" || it.transactionType.equals(filter, true)) &&
-            (it.category.contains(query, true) || it.notes.contains(query, true) || it.accountName.contains(query, true))
+    val today = LocalDate.now()
+    val categories = transactions.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+    val filtered = transactions.filter { t ->
+        val date = runCatching { LocalDate.parse(t.transactionDate) }.getOrNull()
+        val matchesPeriod = when (period) {
+            "This month" -> date != null && YearMonth.from(date) == YearMonth.from(today)
+            "Last month" -> date != null && YearMonth.from(date) == YearMonth.from(today).minusMonths(1)
+            "This year" -> date?.year == today.year
+            else -> true
+        }
+        val matchesAccount = accountFilter == "All" || t.accountName == accountFilter ||
+            (t.transactionType == "transfer" && transferDestination(t.notes) == accountFilter)
+        (filter == "All" || t.transactionType.equals(filter, true)) &&
+            matchesAccount && (categoryFilter == "All" || t.category == categoryFilter) && matchesPeriod &&
+            (minAmount.toDoubleOrNull()?.let { t.amount >= it } ?: true) &&
+            (maxAmount.toDoubleOrNull()?.let { t.amount <= it } ?: true) &&
+            (t.category.contains(query, true) || t.notes.contains(query, true) ||
+                t.accountName.contains(query, true) || t.merchantOrPayee.contains(query, true) ||
+                t.transactionType.contains(query, true) || t.amount.toString().contains(query, true))
     }
 
     Column(
@@ -1289,7 +1316,66 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { showFilters = !showFilters }) {
+                Icon(Icons.Default.FilterList, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(if (showFilters) "Hide filters" else "More filters")
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                query = ""; filter = "All"; accountFilter = "All"; categoryFilter = "All"
+                period = "All time"; minAmount = ""; maxAmount = ""
+            }) { Text("Clear all") }
+        }
+        if (accountFilter != "All") {
+            FilterChip(selected = true, onClick = { accountFilter = "All" },
+                label = { Text("Account: " + accountFilter) }, trailingIcon = { Icon(Icons.Default.Close, "Clear account filter", modifier = Modifier.size(16.dp)) })
+        }
+        if (showFilters) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        OutlinedButton(onClick = { accountMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Account: " + accountFilter, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
+                        }
+                        DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
+                            (listOf("All") + accounts.map { it.accountName }.distinct()).forEach { value ->
+                                DropdownMenuItem(text = { Text(value) }, onClick = { accountFilter = value; accountMenu = false })
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Category: " + categoryFilter, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
+                        }
+                        DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                            (listOf("All") + categories).forEach { value ->
+                                DropdownMenuItem(text = { Text(value) }, onClick = { categoryFilter = value; categoryMenu = false })
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(onClick = { periodMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Period: " + period, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
+                        }
+                        DropdownMenu(expanded = periodMenu, onDismissRequest = { periodMenu = false }) {
+                            listOf("All time", "This month", "Last month", "This year").forEach { value ->
+                                DropdownMenuItem(text = { Text(value) }, onClick = { period = value; periodMenu = false })
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(minAmount, { minAmount = it }, label = { Text("Min ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                        OutlinedTextField(maxAmount, { maxAmount = it }, label = { Text("Max ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(filtered.size.toString() + " transactions", color = Muted, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(8.dp))
 
         if (filtered.isEmpty()) {
             Box(
@@ -1400,7 +1486,7 @@ private fun TransactionRow(t: TransactionEntity) {
 }
 
 @Composable
-private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onAdd: () -> Unit, onDelete: (AccountEntity) -> Unit) {
+private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onAccountClick: (AccountEntity) -> Unit, onAdd: () -> Unit, onDelete: (AccountEntity) -> Unit) {
     val money = moneyFormat()
     var deleteTarget by remember { mutableStateOf<AccountEntity?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1446,7 +1532,7 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
                 }
             }
             Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { onAccountClick(account) }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.AccountBalance, null, tint = Green)
                     }
