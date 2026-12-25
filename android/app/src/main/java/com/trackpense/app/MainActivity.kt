@@ -352,7 +352,7 @@ private fun TrackPenseApp(
     val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
 
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (!tabletLayout) {
                 NavigationBar(
