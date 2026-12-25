@@ -682,16 +682,6 @@ private fun TrackPenseApp(
                                 }
                             })
                         }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -754,16 +744,6 @@ private fun TrackPenseApp(
                                 Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                                 if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
                                 else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
-                            }
-                        }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
                             }
                         }
                     }
@@ -1229,16 +1209,6 @@ private fun HomeScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Tap the settings icon to customise this card", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
                         }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -1294,16 +1264,6 @@ private fun HomeScreen(
                                         selectedAccountId = account.accountId
                                         accountMenuExpanded = false
                                     })
-                                }
-                            }
-                        }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
                                 }
                             }
                         }
@@ -2019,16 +1979,6 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                                 months.forEach { (number, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { selectedMonth = number; monthMenu = false }) }
                             }
                         }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -2048,16 +1998,6 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                         Column(horizontalAlignment = Alignment.End) {
                             Text("TRANSACTIONS", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
                             Text(periodTransactions.size.toString(), color = Color.White, fontWeight = FontWeight.SemiBold)
-                        }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
                         }
                     }
                 }
@@ -2112,16 +2052,6 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                         }
                         Box(Modifier.fillMaxWidth().height(8.dp).background(Sage, CircleShape)) {
                             Box(Modifier.fillMaxWidth((amount / totalCategorySpend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
-                        }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
                         }
                     }
                 }
@@ -2240,16 +2170,6 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                                 onClick = { onThemeChange(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(index, 3)
                             ) { Text(mode, maxLines = 1) }
-                        }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
                         }
                     }
                 }
@@ -2515,16 +2435,6 @@ private fun SetupWizard(
                                 Text("Uses your Android device security", color = Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(checked = enableLock, onCheckedChange = { enableLock = it })
-                        }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
                         }
                     }
                 }
