@@ -1639,7 +1639,7 @@ private fun TransactionRow(t: TransactionEntity) {
     }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = tint)
             }
             Spacer(Modifier.width(12.dp))
@@ -1772,7 +1772,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(holding.category), null, tint = Green) }
+                        Box(Modifier.size(40.dp).background(Sage, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Icon(categoryIcon(holding.category), null, tint = Green) }
                         Spacer(Modifier.width(10.dp))
                         Column { Text(holding.name, fontWeight = FontWeight.SemiBold); Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall) }
                     }
