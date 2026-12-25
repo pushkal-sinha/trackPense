@@ -118,6 +118,9 @@ data class DebtEntity(
 @Entity(tableName = "deleted_transactions")
 data class DeletedTransactionEntity(@PrimaryKey val transactionId: String, val deletedAt: String)
 
+@Entity(tableName = "deleted_accounts")
+data class DeletedAccountEntity(@PrimaryKey val accountId: String, val deletedAt: String)
+
 @Dao
 interface TrackPenseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -143,6 +146,12 @@ interface TrackPenseDao {
 
     @Query("UPDATE transactions SET synced = 1 WHERE transactionId IN (:ids)")
     suspend fun markSynced(ids: List<String>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun recordDeletedAccount(item: DeletedAccountEntity)
+
+    @Query("SELECT accountId FROM deleted_accounts")
+    suspend fun deletedAccountIds(): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAccount(item: AccountEntity)
@@ -205,8 +214,8 @@ interface TrackPenseDao {
 }
 
 @Database(
-    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class],
-    version = 7,
+    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class, DeletedAccountEntity::class],
+    version = 8,
     exportSchema = false
 )
 abstract class TrackPenseDatabase : RoomDatabase() {
@@ -263,6 +272,11 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE debts ADD COLUMN debtType TEXT NOT NULL DEFAULT 'Other'")
             }
         }
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS deleted_accounts (accountId TEXT NOT NULL PRIMARY KEY, deletedAt TEXT NOT NULL)")
+            }
+        }
         @Volatile
         private var INSTANCE: TrackPenseDatabase? = null
 
@@ -272,7 +286,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrackPenseDatabase::class.java,
                     "trackpense.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
             }
     }
 }
