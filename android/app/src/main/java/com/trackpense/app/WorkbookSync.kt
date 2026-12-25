@@ -69,7 +69,7 @@ object WorkbookSync {
                         val row = accountSheet.getRow(rowIndex) ?: continue
                         val name = row.string(0)
                         if (name.isBlank()) continue
-                        val id = row.string(7).ifBlank { UUID.randomUUID().toString() }
+                        val id = row.string(7).ifBlank { localAccounts.values.firstOrNull { it.accountName.equals(name, true) }?.accountId ?: UUID.randomUUID().toString() }
                         val stamp = row.string(8)
                         val snapshot = row.string(9)
                         val currentHash = hash(listOf(name, row.string(1), row.string(2), row.string(3),
@@ -115,7 +115,14 @@ object WorkbookSync {
                         val income = row.number(6)
                         val expense = row.number(7)
                         if (date.isBlank() || (income <= 0.0 && expense <= 0.0)) continue
-                        val id = row.string(14).ifBlank { UUID.randomUUID().toString() }
+                        val typeFromColumns = if (income > 0.0) "income" else "expense"
+                        val id = row.string(14).ifBlank {
+                            localTransactions.values.firstOrNull {
+                                it.transactionDate == date && it.transactionType == typeFromColumns &&
+                                    it.amount == (if (income > 0.0) income else expense) &&
+                                    it.accountName.equals(accountName, true) && it.category.equals(category, true)
+                            }?.transactionId ?: UUID.randomUUID().toString()
+                        }
                         val stamp = row.string(15)
                         val snapshot = row.string(16)
                         val values = transactionValues(row)
@@ -164,12 +171,17 @@ object WorkbookSync {
                     // Transfers use their own tab and are represented in the app as transfer transactions.
                     for (rowIndex in 3..transferSheet.lastRowNum) {
                         val row = transferSheet.getRow(rowIndex) ?: continue
-                        val date = row.string(0)
+                        val date = row.date(0)
                         val from = row.string(1)
                         val to = row.string(2)
                         val amount = row.number(3)
                         if (date.isBlank() || amount <= 0.0) continue
-                        val id = row.string(7).ifBlank { UUID.randomUUID().toString() }
+                        val id = row.string(7).ifBlank {
+                            localTransactions.values.firstOrNull {
+                                it.transactionType == "transfer" && it.transactionDate == date &&
+                                    it.accountName.equals(from, true) && it.amount == amount && it.notes.contains(to, true)
+                            }?.transactionId ?: UUID.randomUUID().toString()
+                        }
                         val stamp = row.string(8)
                         val snapshot = row.string(9)
                         val values = listOf(date, from, to, amount.toString(), row.string(4), row.string(5), row.string(6))
@@ -206,12 +218,18 @@ object WorkbookSync {
                     val investmentSheet = book.getSheet("Investments")
                     for (rowIndex in 3..investmentSheet.lastRowNum) {
                         val row = investmentSheet.getRow(rowIndex) ?: continue
-                        val date = row.string(0)
+                        val date = row.date(0)
                         val name = row.string(1)
                         val contribution = row.number(5)
                         val redemption = row.number(6)
                         if (date.isBlank() || (contribution <= 0.0 && redemption <= 0.0)) continue
-                        val id = row.string(11).ifBlank { UUID.randomUUID().toString() }
+                        val id = row.string(11).ifBlank {
+                            localTransactions.values.firstOrNull {
+                                it.transactionType == "investment" && it.transactionDate == date &&
+                                    it.amount == (if (contribution > 0.0) contribution else redemption) &&
+                                    it.category.equals(name, true)
+                            }?.transactionId ?: UUID.randomUUID().toString()
+                        }
                         val stamp = row.string(12)
                         val snapshot = row.string(13)
                         val values = listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
@@ -255,7 +273,12 @@ object WorkbookSync {
                         val row = assetsSheetForRead.getRow(rowIndex) ?: continue
                         val name = row.string(0)
                         if (name.isBlank()) continue
-                        val id = row.string(8).ifBlank { UUID.randomUUID().toString() }
+                        val id = row.string(8).ifBlank {
+                            localAssets.values.firstOrNull {
+                                it.name.equals(name, true) && it.category.equals(row.string(1), true) &&
+                                    it.currentValue == row.number(4)
+                            }?.assetId ?: UUID.randomUUID().toString()
+                        }
                         val stamp = row.string(9)
                         val snapshot = row.string(10)
                         val values = listOf(row.string(0),row.string(1),row.string(2),row.number(3).toString(),
@@ -274,7 +297,7 @@ object WorkbookSync {
                             val now = LocalDateTime.now().toString()
                             val item = AssetEntity(
                                 assetId = id, name = name, category = row.string(1),
-                                purchaseDate = row.string(2), purchaseValue = row.number(3),
+                                purchaseDate = row.date(2), purchaseValue = row.number(3),
                                 currentValue = row.number(4), ownership = row.string(5).ifBlank { "Self" },
                                 location = row.string(6), notes = row.string(7),
                                 createdAt = old?.createdAt ?: now, updatedAt = now
