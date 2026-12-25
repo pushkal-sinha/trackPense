@@ -510,7 +510,7 @@ object WorkbookSync {
             val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
             val target = Regex("To:\\s*(.*?)\\s*(?:·|$)").find(item.notes)?.groupValues?.getOrNull(1).orEmpty()
             row.text(0,item.transactionDate); row.text(1,item.accountName); row.text(2,target); row.num(3,item.amount)
-            row.text(5,item.category); row.text(6,item.notes); row.text(7,item.transactionId); row.text(8,item.updatedAt)
+            row.text(5,item.category); row.text(6,item.notes.substringAfter(" · ", item.notes)); row.text(7,item.transactionId); row.text(8,item.updatedAt)
             row.text(9,hash(listOf(item.transactionDate,item.accountName,target,item.amount.toString(),"",item.category,item.notes)))
         }
     }
