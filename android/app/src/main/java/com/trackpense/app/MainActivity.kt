@@ -1540,6 +1540,7 @@ private fun TransactionDialog(
     var categoryExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     val categories = when (type) {
         "income" -> listOf("Salary", "Business Income", "Freelance", "Interest", "Dividend", "Rental Income", "Bonus", "Gift", "Refund", "Other")
@@ -1552,6 +1553,29 @@ private fun TransactionDialog(
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
     val validDate = runCatching { LocalDate.parse(date) }.isSuccess
     val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && target != account))
+
+    if (showDatePicker) {
+        val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
+        val pickerState = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = initialDate.toEpochDay() * 86_400_000L
+        )
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        date = LocalDate.ofEpochDay(millis / 86_400_000L).toString()
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            androidx.compose.material3.DatePicker(state = pickerState)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1666,7 +1690,21 @@ private fun TransactionDialog(
                     }
                     if (accounts.size < 2) Text("Add another account before recording a transfer.", color = Red, style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true, isError = !validDate)
+                OutlinedTextField(
+                    value = date,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Date") },
+                    trailingIcon = {
+                        IconButton(onClick = { showDatePicker = true }) {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = "Choose date", tint = Green)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(15.dp),
+                    singleLine = true,
+                    isError = !validDate
+                )
                 OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), maxLines = 2)
             }
         },
