@@ -1249,11 +1249,35 @@ private fun HomeScreen(
                     else -> "Good night"
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                        contentDescription = "TrackPense",
-                        modifier = Modifier.size(42.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                        MaterialTheme.colorScheme.primary,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+                                    )
+                                ),
+                                shape = CircleShape
+                            )
+                            .padding(2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surface, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                contentDescription = "TrackPense",
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(if (profileName.isBlank()) greeting else "$greeting, $profileName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
