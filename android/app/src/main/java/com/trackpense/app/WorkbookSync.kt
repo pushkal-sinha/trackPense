@@ -291,7 +291,7 @@ object WorkbookSync {
                         val snapshot = row.string(13)
                         val values = listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
                             row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),
-                            row.string(9),row.string(10))
+                            row.string(9),row.string(10),row.string(14))
                         val currentHash = hash(values)
                         if (row.string(11).isBlank()) {
                             row.text(11,id); row.text(12,LocalDateTime.now().toString()); row.text(13,currentHash)
@@ -312,7 +312,7 @@ object WorkbookSync {
                                 amount = if (contribution > 0.0) contribution else redemption,
                                 accountId = localAccounts.values.firstOrNull { it.accountName == row.string(4) }?.accountId ?: "default",
                                 accountName = row.string(4).ifBlank { "Cash" },
-                                category = name.ifBlank { "Investment" },
+                                category = name.ifBlank { "Investment" }, investmentId = row.string(14).ifBlank { null },
                                 merchantOrPayee = name, notes = row.string(10),
                                 source = "workbook", synced = true
                             )
@@ -374,7 +374,7 @@ object WorkbookSync {
                     writeTransactions(transactionSheet, transactions.filter { it.transactionType == "income" || it.transactionType == "expense" }, conflictIds)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
-                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
+                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
         ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
         ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
@@ -450,7 +450,7 @@ object WorkbookSync {
         book.getSheet("Accounts").setColumnHidden(7, true); book.getSheet("Accounts").setColumnHidden(8, true); book.getSheet("Accounts").setColumnHidden(9, true)
         listOf(14,15,16).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
         listOf(7,8,9).forEach { book.getSheet("Transfers").setColumnHidden(it, true) }
-        listOf(11,12,13).forEach { book.getSheet("Investments").setColumnHidden(it, true) }
+        listOf(11,12,13,14).forEach { book.getSheet("Investments").setColumnHidden(it, true) }
         listOf(8,9,10).forEach { book.getSheet("Assets").setColumnHidden(it, true) }
         listOf(9,10,11).forEach { book.getSheet("Debts").setColumnHidden(it, true) }
     }
@@ -497,8 +497,9 @@ object WorkbookSync {
             row.text(0,item.transactionDate); row.text(1,item.category); row.text(2,"Contribution")
             row.text(4,item.accountName); row.num(5,item.amount); row.num(6,0.0); row.num(7,0.0); row.num(8,0.0)
             row.text(10,item.notes); row.text(11,item.transactionId); row.text(12,item.updatedAt)
+            row.text(14,item.investmentId.orEmpty())
             row.text(13,hash(listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
-                row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),row.string(9),row.string(10))))
+                row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),row.string(9),row.string(10),row.string(14))))
         }
     }
 
