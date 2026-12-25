@@ -43,7 +43,7 @@ private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), INSIGHTS("Insights"), SETTINGS("Settings")
+    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INSIGHTS("Insights"), SETTINGS("Settings")
 }
 
 class MainActivity : ComponentActivity() {
@@ -94,10 +94,12 @@ private fun TrackPenseApp(
     var tab by remember { mutableStateOf(AppTab.HOME) }
     var showEntry by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
+    var showAsset by remember { mutableStateOf(false) }
     var syncMessage by remember { mutableStateOf("") }
     var syncing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
+    val assets by dao.observeAssets().collectAsState(initial = emptyList())
     var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
 
     suspend fun refreshAccounts() { accounts = dao.allAccounts() }
@@ -117,6 +119,7 @@ private fun TrackPenseApp(
                         AppTab.HOME -> Icons.Default.Home
                         AppTab.ACTIVITY -> Icons.Default.ReceiptLong
                         AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
+                        AppTab.ASSETS -> Icons.Default.Inventory2
                         AppTab.INSIGHTS -> Icons.Default.BarChart
                         AppTab.SETTINGS -> Icons.Default.Settings
                     }
@@ -159,6 +162,7 @@ private fun TrackPenseApp(
                 Modifier.padding(padding), accounts, transactions,
                 onAdd = { showAccount = true }
             )
+            AppTab.ASSETS -> AssetsScreen(Modifier.padding(padding), assets, { showAsset = true }) { asset -> scope.launch { dao.archiveAsset(asset.assetId, LocalDateTime.now().toString()) } }
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
             AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, syncMessage)
         }
@@ -184,6 +188,15 @@ private fun TrackPenseApp(
         }
     }
 
+    if (showAsset) {
+        AssetDialog(onDismiss = { showAsset = false }) { name, category, purchaseDate, purchaseValue, currentValue, ownership, location, notes ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertAsset(AssetEntity(name = name, category = category, purchaseDate = purchaseDate, purchaseValue = purchaseValue, currentValue = currentValue, ownership = ownership, location = location, notes = notes, createdAt = stamp, updatedAt = stamp))
+                showAsset = false
+            }
+        }
+    }
     if (showAccount) {
         AccountDialog(onDismiss = { showAccount = false }) { name, bank, opening ->
             scope.launch {
@@ -398,6 +411,59 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
         }
         item { Text("Transfers between accounts are not yet reflected in balances.", color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+@Composable
+private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: () -> Unit, onArchive: (AssetEntity) -> Unit) {
+ val total = assets.sumOf { it.currentValue }
+ LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  item { PageHeader("Assets", "Track everything you own") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add asset") } } }
+  item { MetricCard("Total asset value", moneyFormat().format(total), Icons.Default.Inventory2, Green, Modifier.fillMaxWidth()) }
+  if (assets.isEmpty()) item { EmptyState("No assets yet", "Add property, gold, vehicles, deposits or any custom asset.") }
+  items(assets, key = { it.assetId }) { asset ->
+   Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) { Text(asset.name, fontWeight = FontWeight.SemiBold); Text(asset.category + " · " + asset.ownership, color = Muted, style = MaterialTheme.typography.bodySmall) }
+      Text(moneyFormat().format(asset.currentValue), fontWeight = FontWeight.Bold)
+     }
+     if (asset.purchaseValue > 0) Text("Purchase value: " + moneyFormat().format(asset.purchaseValue), color = Muted, style = MaterialTheme.typography.bodySmall)
+     if (asset.location.isNotBlank()) Text("Location: " + asset.location, color = Muted, style = MaterialTheme.typography.bodySmall)
+     if (asset.notes.isNotBlank()) Text(asset.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { onArchive(asset) }) { Text("Archive") } }
+    }
+   }
+  }
+ }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Double,Double,String,String,String) -> Unit) {
+ var name by remember { mutableStateOf("") }; var category by remember { mutableStateOf("Other / Custom") }
+ var custom by remember { mutableStateOf("") }; var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
+ var purchase by remember { mutableStateOf("0") }; var current by remember { mutableStateOf("0") }
+ var ownership by remember { mutableStateOf("Self") }; var location by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }
+ var expanded by remember { mutableStateOf(false) }
+ val choices = listOf("Property & Land","Gold & Jewellery","Vehicle","Fixed Deposit","Cash","Retirement Fund","Stocks & Mutual Funds","Collectibles","Other / Custom")
+ AlertDialog(onDismissRequest = onDismiss, title = { Text("Add asset") }, text = {
+  Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+   OutlinedTextField(name,{name=it},label={Text("Asset name")},singleLine=true)
+   ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it}) {
+    OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
+    ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { choices.forEach { c -> DropdownMenuItem(text={Text(c)},onClick={category=c;expanded=false}) } }
+   }
+   if(category=="Other / Custom") OutlinedTextField(custom,{custom=it},label={Text("Custom category")},singleLine=true)
+   OutlinedTextField(purchaseDate,{purchaseDate=it},label={Text("Purchase date (YYYY-MM-DD)")},singleLine=true)
+   OutlinedTextField(purchase,{purchase=it},label={Text("Purchase value (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   OutlinedTextField(current,{current=it},label={Text("Current estimated value (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   OutlinedTextField(ownership,{ownership=it},label={Text("Ownership")},singleLine=true)
+   OutlinedTextField(location,{location=it},label={Text("Location (optional)")},singleLine=true)
+   OutlinedTextField(notes,{notes=it},label={Text("Notes (optional)")})
+  }
+ },confirmButton={ Button(onClick={
+  val p=purchase.toDoubleOrNull(); val c=current.toDoubleOrNull(); val cat=if(category=="Other / Custom") custom.trim() else category
+  if(name.isNotBlank() && cat.isNotBlank() && p!=null && c!=null && p>=0 && c>=0) onSave(name.trim(),cat,purchaseDate,p,c,ownership.ifBlank{"Self"},location.trim(),notes.trim())
+ }) { Text("Save asset") } },dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 
 @Composable
