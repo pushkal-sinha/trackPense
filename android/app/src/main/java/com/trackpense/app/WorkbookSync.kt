@@ -86,6 +86,14 @@ object WorkbookSync {
                     val transactionSheet = book.getSheet("Transactions")
                     val accountSheet = book.getSheet("Accounts")
                     val transferSheet = book.getSheet("Transfers")
+                    val deletedAccountIds = dao.deletedAccountIds().toSet()
+                    for (index in accountSheet.lastRowNum downTo 3) {
+                        val row = accountSheet.getRow(index) ?: continue
+                        if (row.string(7) in deletedAccountIds) {
+                            accountSheet.removeRow(row)
+                            if (index < accountSheet.lastRowNum) accountSheet.shiftRows(index + 1, accountSheet.lastRowNum, -1)
+                        }
+                    }
                     // Keep deleted IDs as tombstones so old workbook rows cannot resurrect them.
                     val deletedIds = dao.deletedTransactionIds().toSet()
                     fun removeDeletedRows(sheet: org.apache.poi.ss.usermodel.Sheet, idColumn: Int) {
@@ -115,6 +123,10 @@ object WorkbookSync {
                         val name = row.string(0)
                         if (name.isBlank()) continue
                         val id = row.string(7).ifBlank { localAccounts.values.firstOrNull { it.accountName.equals(name, true) }?.accountId ?: UUID.randomUUID().toString() }
+                        if (id in deletedAccountIds) {
+                            accountSheet.removeRow(row)
+                            continue
+                        }
                         val stamp = row.string(8)
                         val snapshot = row.string(9)
                         val currentHash = hash(listOf(name, row.string(1), row.string(2), row.string(3),
