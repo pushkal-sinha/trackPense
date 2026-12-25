@@ -1028,21 +1028,27 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Double) -> Unit) {
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Mutual Fund") }
     var initial by remember { mutableStateOf("0") }
     var current by remember { mutableStateOf("0") }
+    var expanded by remember { mutableStateOf(false) }
+    val investmentTypes = listOf("Mutual Fund", "Stocks", "ETF", "Fixed Deposit", "PPF", "EPF", "NPS", "Bonds", "Gold", "Crypto", "Other")
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add investment") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("Investment / fund name") }, singleLine = true)
-            OutlinedTextField(category, { category = it }, label = { Text("Type (e.g. Mutual Fund, Stocks, FD)") }, singleLine = true)
-            OutlinedTextField(initial, { initial = it }, label = { Text("Already invested (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-            OutlinedTextField(current, { current = it }, label = { Text("Current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(name, { name = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, leadingIcon = { Icon(categoryIcon(category), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { investmentTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; expanded = false }) } }
+            }
+            OutlinedTextField(initial, { initial = it }, label = { Text("Already invested (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(current, { current = it }, label = { Text("Current value (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
         }
     }, confirmButton = { Button(onClick = { val a = initial.toDoubleOrNull(); val b = current.toDoubleOrNull(); if (name.isNotBlank() && category.isNotBlank() && a != null && b != null && a >= 0 && b >= 0) onSave(name.trim(), category.trim(), a, b) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
-
 @Composable
 private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
     var value by remember(holding.investmentId) { mutableStateOf(holding.currentValue.toString()) }
