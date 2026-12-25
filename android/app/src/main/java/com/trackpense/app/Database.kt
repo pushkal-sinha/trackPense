@@ -134,6 +134,9 @@ interface TrackPenseDao {
     @Query("DELETE FROM transactions WHERE transactionId = :id")
     suspend fun deleteTransaction(id: String)
 
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId OR (transactionType = 'transfer' AND notes LIKE :destinationPattern)")
+    suspend fun transactionsForAccount(accountId: String, destinationPattern: String): List<TransactionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun recordDeletedTransaction(item: DeletedTransactionEntity)
 
