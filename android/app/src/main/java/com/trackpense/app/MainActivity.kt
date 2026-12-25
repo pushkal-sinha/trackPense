@@ -235,18 +235,19 @@ private fun TrackPenseApp(
     val net = income - expenses - investments
     val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 4.dp,
-                windowInsets = WindowInsets.navigationBars
-            ) {
-                NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
-                NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
-                NavigationBarItem(selected = showNavigationMenu || tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "All sections") }, label = { Text(if (tabletLayout) "Sections" else "More") })
+            if (!tabletLayout) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                    windowInsets = WindowInsets.navigationBars
+                ) {
+                    NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
+                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
+                    NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") })
+                }
             }
         },
         floatingActionButton = {
@@ -257,44 +258,138 @@ private fun TrackPenseApp(
             }
         }
     ) { padding ->
-        Row(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
-        when (tab) {
-            AppTab.HOME -> HomeScreen(
-                Modifier.padding(padding), income, expenses, investments, net, transactions,
-                onAdd = { showEntry = true }, syncMessage = workbookStatus,
-                onSync = onDataChanged, syncing = false
-            )
-            AppTab.ACTIVITY -> ActivityScreen(Modifier.padding(padding), transactions)
-            AppTab.ACCOUNTS -> AccountsScreen(
-                Modifier.padding(padding), accounts, transactions,
-                onAdd = { showAccount = true }
-            )
-            AppTab.ASSETS -> AssetsScreen(Modifier.padding(padding), assets, { showAsset = true }) { asset -> scope.launch {
-                dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
-                onDataChanged()
-            } }
-            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier.padding(padding), investmentHoldings, { showInvestment = true }) { holding, value -> scope.launch { dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged() } }
-            AppTab.DEBTS -> DebtsScreen(Modifier.padding(padding), debts, onAdd = { showDebt = true }) { debt, payment ->
-                scope.launch {
-                    val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
-                    val stamp = LocalDateTime.now().toString()
-                    dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
-                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
-                    onDataChanged()
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (tabletLayout) {
+                Column(
+                    Modifier.width(252.dp).fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 14.dp, vertical = 20.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).background(Sage, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Green)
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("TrackPense", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text("Your workspace", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "SECTIONS",
+                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    AppTab.values().forEach { item ->
+                        val selected = tab == item
+                        Surface(
+                            onClick = { tab = item },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (selected) Sage else Color.Transparent
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    tabIcon(item),
+                                    contentDescription = null,
+                                    tint = if (selected) Green else Muted,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Spacer(Modifier.width(13.dp))
+                                Text(
+                                    item.label,
+                                    modifier = Modifier.weight(1f),
+                                    color = if (selected) Green else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                                if (selected) {
+                                    Box(Modifier.size(6.dp).background(Green, CircleShape))
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
+                        when (tab) {
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
+                                onAdd = { showEntry = true }, syncMessage = workbookStatus,
+                                onSync = onDataChanged, syncing = false)
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions)
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true })
+                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch {
+                                dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
+                                onDataChanged()
+                            } }
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }) { holding, value -> scope.launch {
+                                dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged()
+                            } }
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }) { debt, payment ->
+                                scope.launch {
+                                    val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
+                                    val stamp = LocalDateTime.now().toString()
+                                    dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    onDataChanged()
+                                }
+                            }
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
+                        }
+                    }
+                }
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
+                        when (tab) {
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
+                                onAdd = { showEntry = true }, syncMessage = workbookStatus,
+                                onSync = onDataChanged, syncing = false)
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions)
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true })
+                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch {
+                                dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
+                                onDataChanged()
+                            } }
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }) { holding, value -> scope.launch {
+                                dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged()
+                            } }
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }) { debt, payment ->
+                                scope.launch {
+                                    val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
+                                    val stamp = LocalDateTime.now().toString()
+                                    dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    onDataChanged()
+                                }
+                            }
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
+                        }
+                    }
                 }
             }
-            AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
-            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
         }
-                }
-            }
-        }
-    }
     }
 
-    if (showNavigationMenu) {
+    if (showNavigationMenu && !tabletLayout) {
         AlertDialog(
             onDismissRequest = { showNavigationMenu = false },
             shape = RoundedCornerShape(28.dp),
@@ -305,57 +400,27 @@ private fun TrackPenseApp(
                 }
             },
             text = {
-                if (tabletLayout) {
-                    Column(Modifier.widthIn(min = 440.dp).heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        AppTab.values().toList().chunked(2).forEach { rowItems ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                rowItems.forEach { item ->
-                                    val selected = tab == item
-                                    Surface(
-                                        onClick = { tab = item; showNavigationMenu = false },
-                                        modifier = Modifier.weight(1f).height(104.dp),
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f),
-                                        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = .35f)) else null
-                                    ) {
-                                        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                            Box(Modifier.size(38.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                                Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
-                                            }
-                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    AppTab.values().forEach { item ->
+                        val selected = tab == item
+                        Surface(
+                            onClick = { tab = item; showNavigationMenu = false },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
                                 }
-                                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                } else {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 440.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        AppTab.values().forEach { item ->
-                            val selected = tab == item
-                            Surface(
-                                onClick = { tab = item; showNavigationMenu = false },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f)
-                            ) {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                        Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
-                                    }
-                                    Spacer(Modifier.width(13.dp))
-                                    Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                                    if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
-                                    else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
-                                }
+                                Spacer(Modifier.width(13.dp))
+                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
+                                else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
                             }
                         }
                     }
