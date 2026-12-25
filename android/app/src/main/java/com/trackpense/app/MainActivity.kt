@@ -617,7 +617,7 @@ private fun TrackPenseApp(
                 }
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = 1200.dp).fillMaxSize().nestedScroll(refreshConnection)) {
+                    Box(Modifier.widthIn(max = 1200.dp).fillMaxSize().pullRefresh(pullRefreshState)) {
                         when (tab) {
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, investmentHoldings, profileName,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
