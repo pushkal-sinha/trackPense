@@ -68,6 +68,7 @@ private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 private val TransferBlue = Color(0xFF3986D7)
 
+@Composable
 private fun transactionTypeColor(type: String): Color = when (type) {
     "income" -> Green
     "expense" -> Red
