@@ -456,9 +456,11 @@ private fun TrackPenseApp(
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
                                 resetSetupInProgress = true
-                                onResetAppData()
-                                showWorkbookSetup = false
-                                showSetupWizard = true
+                                onResetAppData {
+                                    resetSetupInProgress = true
+                                    showWorkbookSetup = false
+                                    showSetupWizard = true
+                                }
                             })
                         }
                     }
