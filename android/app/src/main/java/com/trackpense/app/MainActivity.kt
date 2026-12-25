@@ -2577,10 +2577,13 @@ private fun TransactionDialog(
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var selectedInvestmentId by remember(initial?.transactionId) { mutableStateOf(initial?.investmentId) }
+    var investmentExpanded by remember { mutableStateOf(false) }
 
     val categories = transactionCategories(type)
     LaunchedEffect(type) { if (type != initial?.transactionType) { category = categories.first(); customCategory = "" } }
-    val resolvedCategory = if (category == "Other") customCategory.trim() else category
+    val selectedHolding = holdings.firstOrNull { it.investmentId == selectedInvestmentId }
+    val resolvedCategory = if (type == "investment") selectedHolding?.name.orEmpty() else if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
     val validDate = runCatching { LocalDate.parse(date) }.isSuccess
     val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && target != account))
@@ -2693,15 +2696,31 @@ private fun TransactionDialog(
                         }
                     }
                 }
-                ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
-                    OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
-                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
-                        categories.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; categoryExpanded = false }) }
+                if (type == "investment") {
+                    Text("Select the holding this contribution belongs to.", color = Green, style = MaterialTheme.typography.labelMedium)
+                    ExposedDropdownMenuBox(expanded = investmentExpanded, onExpandedChange = { investmentExpanded = it }) {
+                        OutlinedTextField(selectedHolding?.name ?: "Choose an investment", {}, readOnly = true,
+                            label = { Text("Investment holding") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(investmentExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                        ExposedDropdownMenu(expanded = investmentExpanded, onDismissRequest = { investmentExpanded = false }) {
+                            holdings.forEach { h -> DropdownMenuItem(
+                                text = { Column { Text(h.name); Text(h.category, color = Muted, style = MaterialTheme.typography.bodySmall) } },
+                                onClick = { selectedInvestmentId = h.investmentId; investmentExpanded = false }
+                            ) }
+                        }
                     }
+                    if (holdings.isEmpty()) Text("Add an investment holding first, then record its contribution here.", color = Red, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                        OutlinedTextField(category, {}, readOnly = true, label = { Text("Category") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                        ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                            categories.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; categoryExpanded = false }) }
+                        }
+                    }
+                    if (category == "Other") OutlinedTextField(customCategory, { customCategory = it }, label = { Text("Custom category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                 }
-                if (category == "Other") OutlinedTextField(customCategory, { customCategory = it }, label = { Text("Custom category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
                     OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) },
@@ -2740,8 +2759,8 @@ private fun TransactionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank()) onSave(type, amount.toDouble(), resolvedCategory, account, target, note, date) },
-                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedHolding != null)) onSave(type, amount.toDouble(), resolvedCategory, account, target, note, date, if (type == "investment") selectedInvestmentId else null) },
+                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedHolding != null), shape = RoundedCornerShape(14.dp)) {
                 Text(if (initial == null) "Save transaction" else "Save changes")
             }
         },
