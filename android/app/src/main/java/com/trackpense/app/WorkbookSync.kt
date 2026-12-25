@@ -312,7 +312,7 @@ object WorkbookSync {
                                 amount = if (contribution > 0.0) contribution else redemption,
                                 accountId = localAccounts.values.firstOrNull { it.accountName == row.string(4) }?.accountId ?: "default",
                                 accountName = row.string(4).ifBlank { "Cash" },
-                                category = name.ifBlank { "Investment" }, investmentId = row.string(14).ifBlank { null },
+                                category = name.ifBlank { "Investment" }, investmentId = row.string(14).ifBlank { old?.investmentId },
                                 merchantOrPayee = name, notes = row.string(10),
                                 source = "workbook", synced = true
                             )
