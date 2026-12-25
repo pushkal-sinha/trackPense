@@ -197,10 +197,6 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
             if (targetIndex == targets.size) "External account" else targets.getOrNull(targetIndex)?.accountName ?: "External account"
         } else date.format(DateTimeFormatter.ofPattern("dd MMM yyyy")))
         views.setTextViewText(R.id.widget_status, transientMessage.ifBlank { prefs.getString("${key}_message", "").orEmpty() })
-        views.setInt(R.id.widget_expense, "setBackgroundResource", if (type == "expense") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
-        views.setInt(R.id.widget_income, "setBackgroundResource", if (type == "income") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
-        views.setInt(R.id.widget_transfer, "setBackgroundResource", if (type == "transfer") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
-        views.setInt(R.id.widget_investment, "setBackgroundResource", if (type == "investment") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
         bind(views, context, id, R.id.widget_expense, ACTION_TYPE, "expense")
         bind(views, context, id, R.id.widget_income, ACTION_TYPE, "income")
         bind(views, context, id, R.id.widget_transfer, ACTION_TYPE, "transfer")
