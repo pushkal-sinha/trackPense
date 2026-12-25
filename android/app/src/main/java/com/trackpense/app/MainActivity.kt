@@ -719,6 +719,7 @@ private fun PageHeader(title: String, subtitle: String, action: (@Composable () 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     modifier: Modifier, income: Double, expenses: Double, investments: Double, net: Double,
@@ -729,75 +730,208 @@ private fun HomeScreen(
 ) {
     var recentEditTarget by remember { mutableStateOf<TransactionEntity?>(null) }
     var recentDeleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
-    val money = moneyFormat()
+    var showCardSettings by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember { context.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE) }
+    var cardMode by remember { mutableStateOf(preferences.getString("home_card_mode", "expenses") ?: "expenses") }
+    var selectedAccountId by remember { mutableStateOf(preferences.getString("home_card_account_id", "") ?: "") }
+    var accountMenuExpanded by remember { mutableStateOf(false) }
     var expenseVisible by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
+    val pullRefreshState = rememberPullToRefreshState()
+    val money = moneyFormat()
     val currentMonthKey = LocalDate.now().toString().take(7)
-    val currentMonthExpenses = transactions.filter {
-        it.transactionType == "expense" && it.transactionDate.startsWith(currentMonthKey)
-    }.sumOf { it.amount }
+    val monthTransactions = transactions.filter { it.transactionDate.startsWith(currentMonthKey) }
+    val currentMonthExpenses = monthTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
+    val currentMonthIncome = monthTransactions.filter { it.transactionType == "income" }.sumOf { it.amount }
     val currentMonthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
-    LazyColumn(
-        modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    val selectedAccount = accounts.firstOrNull { it.accountId == selectedAccountId }
+    val combinedBalance = accounts.sumOf { account ->
+        account.openingBalance + transactions.sumOf { transaction ->
+            when {
+                transaction.accountName == account.accountName -> when (transaction.transactionType) {
+                    "income" -> transaction.amount
+                    "expense", "investment", "transfer" -> -transaction.amount
+                    else -> 0.0
+                }
+                transaction.transactionType == "transfer" && transferDestination(transaction.notes) == account.accountName -> transaction.amount
+                else -> 0.0
+            }
+        }
+    }
+    val selectedBalance = selectedAccount?.let { account ->
+        account.openingBalance + transactions.sumOf { transaction ->
+            when {
+                transaction.accountName == account.accountName -> when (transaction.transactionType) {
+                    "income" -> transaction.amount
+                    "expense", "investment", "transfer" -> -transaction.amount
+                    else -> 0.0
+                }
+                transaction.transactionType == "transfer" && transferDestination(transaction.notes) == account.accountName -> transaction.amount
+                else -> 0.0
+            }
+        }
+    } ?: combinedBalance
+    val cardTitle = when (cardMode) {
+        "combined" -> "COMBINED ACCOUNT BALANCE"
+        "account" -> "${(selectedAccount?.accountName ?: "Selected account").uppercase()} BALANCE"
+        "income_expenses" -> "INCOME & EXPENSES"
+        else -> "THIS MONTH'S EXPENSES"
+    }
+    val cardValue = when (cardMode) {
+        "combined" -> money.format(combinedBalance)
+        "account" -> money.format(selectedBalance)
+        "income_expenses" -> money.format(currentMonthIncome) + " / " + money.format(currentMonthExpenses)
+        else -> money.format(currentMonthExpenses)
+    }
+    val cardSubtitle = when (cardMode) {
+        "combined" -> "Across all your accounts"
+        "account" -> selectedAccount?.accountName ?: "Choose an account in card settings"
+        "income_expenses" -> "Income / Expenses · $currentMonthLabel"
+        else -> currentMonthLabel
+    }
+    PullToRefreshBox(
+        isRefreshing = refreshing || syncing,
+        onRefresh = {
+            if (!refreshing) {
+                refreshing = true
+                onSync()
+            }
+        },
+        state = pullRefreshState,
+        modifier = modifier.fillMaxSize()
     ) {
-        item {
-            PageHeader(if (profileName.isBlank()) "Good day" else "Good day, $profileName", "Here is your financial overview") {
-                IconButton(onClick = onSync, enabled = !syncing) {
-                    if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = Green)
-                }
+        LaunchedEffect(refreshing, syncing) {
+            if (refreshing && !syncing) {
+                kotlinx.coroutines.delay(1200)
+                refreshing = false
             }
         }
-        item {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
-                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).background(Color.White.copy(alpha = .12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.ReceiptLong, null, tint = Color.White)
-                        }
-                        Spacer(Modifier.width(11.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("THIS MONTH'S EXPENSES", color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            Text(currentMonthLabel, color = Color.White.copy(alpha = .58f), style = MaterialTheme.typography.labelSmall)
-                        }
-                        IconButton(onClick = { expenseVisible = !expenseVisible }) {
-                            Icon(if (expenseVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (expenseVisible) "Hide total expenses" else "Show total expenses",
-                                tint = Color.White.copy(alpha = .88f))
-                        }
-                    }
-                    Text(if (expenseVisible) money.format(currentMonthExpenses) else "₹ ••••••",
-                        color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ArrowUpward, null, tint = Color(0xFFFFC2AE), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Money spent", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item {
+                PageHeader(if (profileName.isBlank()) "Good day" else "Good day, $profileName", "Here is your financial overview") {
+                    IconButton(onClick = onSync, enabled = !syncing) {
+                        if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = Green)
                     }
                 }
             }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("Investments", money.format(investments), Icons.Default.TrendingUp, Gold, Modifier.weight(1f))
-                MetricCard("Transactions", transactions.size.toString(), Icons.Default.ReceiptLong, Green, Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Recent activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Your latest transactions", color = Muted, style = MaterialTheme.typography.bodySmall)
+            item {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+                    Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).background(Color.White.copy(alpha = .12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    when (cardMode) {
+                                        "combined", "account" -> Icons.Default.AccountBalanceWallet
+                                        "income_expenses" -> Icons.Default.SwapVert
+                                        else -> Icons.Default.ReceiptLong
+                                    }, null, tint = Color.White
+                                )
+                            }
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(cardTitle, color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Text(cardSubtitle, color = Color.White.copy(alpha = .58f), style = MaterialTheme.typography.labelSmall)
+                            }
+                            IconButton(onClick = { showCardSettings = true }) {
+                                Icon(Icons.Default.Tune, contentDescription = "Customise home card", tint = Color.White.copy(alpha = .9f))
+                            }
+                            if (cardMode != "income_expenses") {
+                                IconButton(onClick = { expenseVisible = !expenseVisible }) {
+                                    Icon(if (expenseVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        contentDescription = if (expenseVisible) "Hide amount" else "Show amount",
+                                        tint = Color.White.copy(alpha = .88f))
+                                }
+                            }
+                        }
+                        Text(
+                            if (!expenseVisible && cardMode != "income_expenses") "₹ ••••••"
+                            else if (cardMode == "income_expenses") "Income  ${money.format(currentMonthIncome)}\nExpenses  ${money.format(currentMonthExpenses)}"
+                            else cardValue,
+                            color = Color.White, style = if (cardMode == "income_expenses") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Tune, null, tint = Color.White.copy(alpha = .65f), modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Tap the settings icon to customise this card", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
-                TextButton(onClick = onAdd) { Text("Add new") }
             }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard("Investments", money.format(investments), Icons.Default.TrendingUp, Gold, Modifier.weight(1f))
+                    MetricCard("Transactions", transactions.size.toString(), Icons.Default.ReceiptLong, Green, Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Recent activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Your latest transactions", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = onAdd) { Text("Add new") }
+                }
+            }
+            if (transactions.isEmpty()) {
+                item { EmptyState("No transactions yet", "Tap the + button to record your first transaction.") }
+            } else {
+                items(transactions.take(5), key = { it.transactionId }) { transaction -> SwipeTransactionRow(transaction, onDelete = { recentDeleteTarget = transaction }, onEdit = { recentEditTarget = transaction }) }
+            }
+            if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
         }
-        if (transactions.isEmpty()) {
-            item { EmptyState("No transactions yet", "Tap the + button to record your first transaction.") }
-        } else {
-            items(transactions.take(5), key = { it.transactionId }) { transaction -> SwipeTransactionRow(transaction, onDelete = { recentDeleteTarget = transaction }, onEdit = { recentEditTarget = transaction }) }
-        }
-        if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+    if (showCardSettings) {
+        AlertDialog(
+            onDismissRequest = { showCardSettings = false },
+            title = { Text("Customise home card") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("What would you like to display?", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    listOf(
+                        "expenses" to "Total expenses this month",
+                        "income_expenses" to "Total income and expenses",
+                        "combined" to "Combined account balance",
+                        "account" to "Balance of one account"
+                    ).forEach { (value, label) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = cardMode == value, onClick = { cardMode = value })
+                            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (cardMode == "account") {
+                        Box {
+                            OutlinedButton(onClick = { accountMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedAccount?.accountName ?: "Choose account", modifier = Modifier.weight(1f))
+                                Icon(Icons.Default.ArrowDropDown, null)
+                            }
+                            DropdownMenu(expanded = accountMenuExpanded, onDismissRequest = { accountMenuExpanded = false }) {
+                                accounts.forEach { account ->
+                                    DropdownMenuItem(text = { Text(account.accountName) }, onClick = {
+                                        selectedAccountId = account.accountId
+                                        accountMenuExpanded = false
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    preferences.edit().putString("home_card_mode", cardMode)
+                        .putString("home_card_account_id", selectedAccountId).apply()
+                    showCardSettings = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showCardSettings = false }) { Text("Cancel") } }
+        )
     }
     recentEditTarget?.let { transaction ->
         TransactionDialog(accounts = accounts, onDismiss = { recentEditTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date ->
