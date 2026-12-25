@@ -739,7 +739,6 @@ private fun HomeScreen(
     var accountMenuExpanded by remember { mutableStateOf(false) }
     var expenseVisible by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
-    val pullRefreshState = rememberPullToRefreshState()
     val money = moneyFormat()
     val currentMonthKey = LocalDate.now().toString().take(7)
     val monthTransactions = transactions.filter { it.transactionDate.startsWith(currentMonthKey) }
@@ -799,7 +798,6 @@ private fun HomeScreen(
                 onSync()
             }
         },
-        state = pullRefreshState,
         modifier = modifier.fillMaxSize()
     ) {
         LaunchedEffect(refreshing, syncing) {
