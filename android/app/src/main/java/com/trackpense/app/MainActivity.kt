@@ -482,7 +482,7 @@ private fun TrackPenseApp(
     }
 
     if (showEntry) {
-        TransactionDialog(accounts, onDismiss = { showEntry = false }) { type, amount, category, account, target, note, date ->
+        TransactionDialog(accounts = accounts, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
                 dao.insertTransaction(
@@ -498,7 +498,7 @@ private fun TrackPenseApp(
                 onDataChanged()
                 refreshAccounts()
             }
-        }
+        })
     }
 
     if (showInvestment) {
@@ -644,7 +644,7 @@ private fun HomeScreen(
         if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
     recentEditTarget?.let { transaction ->
-        TransactionDialog(accounts = accounts, onDismiss = { recentEditTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
+        TransactionDialog(accounts = accounts, onDismiss = { recentEditTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date ->
             onUpdateTransaction(transaction.copy(
                 transactionDate = date, transactionType = type, amount = amount, category = category,
                 merchantOrPayee = category,
@@ -653,7 +653,7 @@ private fun HomeScreen(
                 notes = if (type == "transfer") "To: $target · $note" else note
             ))
             recentEditTarget = null
-        }
+        })
     }
     recentDeleteTarget?.let { transaction ->
         AlertDialog(
@@ -745,10 +745,10 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
     }
     editingTarget?.let { transaction ->
-        TransactionDialog(accounts = accounts, onDismiss = { editingTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
+        TransactionDialog(accounts = accounts, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date ->
             onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
             editingTarget = null
-        }
+        })
     }
     deleteTarget?.let { transaction ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete transaction?") },
