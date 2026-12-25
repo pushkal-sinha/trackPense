@@ -157,7 +157,6 @@ class MainActivity : ComponentActivity() {
     private var appLockEnabled by mutableStateOf(false)
     private var profileName by mutableStateOf("")
     private var appUnlocked by mutableStateOf(true)
-    private var openAddTransactionRequest by mutableStateOf(false)
     private var lockPromptLaunched = false
 
     private fun requestDeviceUnlock() {
@@ -206,14 +205,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getBooleanExtra(TrackPenseAddTransactionWidget.EXTRA_ADD_TRANSACTION, false)) {
-            openAddTransactionRequest = true
-        }
-    }
-
     override fun onPause() {
         if (appLockEnabled) appUnlocked = false
         super.onPause()
@@ -227,7 +218,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        openAddTransactionRequest = intent?.getBooleanExtra(TrackPenseAddTransactionWidget.EXTRA_ADD_TRANSACTION, false) == true
         window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val preferences = getSharedPreferences("trackpense", MODE_PRIVATE)
         appLockEnabled = preferences.getBoolean("app_lock_enabled", false)
@@ -298,7 +288,7 @@ class MainActivity : ComponentActivity() {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, openAddTransactionRequest, { openAddTransactionRequest = false }, themeMode, { themeMode = it; preferences.edit().putString("theme_mode", it).apply() }, accentName, { accentName = it; preferences.edit().putString("accent_color", it).apply() }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
+                    TrackPenseApp(dao, themeMode, { themeMode = it; preferences.edit().putString("theme_mode", it).apply() }, accentName, { accentName = it; preferences.edit().putString("accent_color", it).apply() }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
                         resetInProgress = true
                         lifecycleScope.launch {
                             // Wait for any sync already in progress before clearing the database or workbook.
@@ -364,8 +354,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TrackPenseApp(
     dao: TrackPenseDao,
-    openAddTransactionRequest: Boolean,
-    onWidgetRequestConsumed: () -> Unit,
     themeMode: String,
     onThemeChange: (String) -> Unit,
     accentName: String,
@@ -388,12 +376,6 @@ private fun TrackPenseApp(
     }
     var tabletSidebarExpanded by remember { mutableStateOf(true) }
     var showEntry by remember { mutableStateOf(false) }
-    LaunchedEffect(openAddTransactionRequest) {
-        if (openAddTransactionRequest) {
-            showEntry = true
-            onWidgetRequestConsumed()
-        }
-    }
     var showAccount by remember { mutableStateOf(false) }
     var showAsset by remember { mutableStateOf(false) }
     var showInvestment by remember { mutableStateOf(false) }
