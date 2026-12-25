@@ -125,6 +125,7 @@ object WorkbookSync {
                         val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
                         if (changedInWorkbook && old != null && old.updatedAt > stamp) {
                             conflicts++
+                            conflictIds.add(id)
                             continue
                         }
                         if (old == null || changedInWorkbook) {
@@ -177,6 +178,7 @@ object WorkbookSync {
                         val old = localTransactions[id]
                         if (changed && old != null && old.updatedAt > stamp) {
                             conflicts++
+                            conflictIds.add(id)
                             continue
                         }
                         if (old == null || changed) {
