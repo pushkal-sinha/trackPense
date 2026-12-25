@@ -163,12 +163,17 @@ object WorkbookSync {
                         val accountName = row.string(8)
                         val income = row.number(6)
                         val expense = row.number(7)
-                        if (date.isBlank() || (income <= 0.0 && expense <= 0.0)) continue
                         val typeFromColumns = row.string(17).ifBlank { if (income > 0.0) "income" else "expense" }
+                        // T is the canonical amount for every transaction type; fall back to legacy columns.
+                        val transactionAmount = row.number(19).takeIf { it > 0.0 } ?: when (typeFromColumns) {
+                            "income" -> income
+                            else -> expense
+                        }
+                        if (date.isBlank() || transactionAmount <= 0.0) continue
                         val id = row.string(14).ifBlank {
                             localTransactions.values.firstOrNull {
                                 it.transactionDate == date && it.transactionType == typeFromColumns &&
-                                    it.amount == (if (income > 0.0) income else expense) &&
+                                    it.amount == transactionAmount &&
                                     it.accountName.equals(accountName, true) && it.category.equals(category, true)
                             }?.transactionId ?: UUID.randomUUID().toString()
                         }
@@ -195,7 +200,7 @@ object WorkbookSync {
                                 createdAt = old?.createdAt ?: now,
                                 updatedAt = now,
                                 transactionType = typeFromColumns,
-                                amount = if (income > 0.0) income else expense,
+                                amount = transactionAmount,
                                 accountId = localAccounts.values.firstOrNull { it.accountName == accountName }?.accountId ?: "default",
                                 accountName = accountName.ifBlank { "Cash" },
                                 category = category.ifBlank { "Other" },
@@ -369,8 +374,9 @@ object WorkbookSync {
                     val debtsMaster = dao.allDebts()
                     val assetsMaster = dao.allAssets()
                     val recurringMaster = dao.allRecurringTransactions()
-                    writeAccounts(accountSheet, accounts, conflictIds)
-                    writeAccounts(bankAccountSheet, accounts, conflictIds)
+                    val accountBalances = calculateAccountBalances(accounts, transactions)
+                    writeAccounts(accountSheet, accounts, accountBalances, conflictIds)
+                    writeAccounts(bankAccountSheet, accounts, accountBalances, conflictIds)
                     writeTransactions(transactionSheet, transactions, conflictIds)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
@@ -389,9 +395,9 @@ object WorkbookSync {
                     writeYearlyTracking(book.getSheet("Yearly Tracking"), transactions)
                     writeYearlyReport(book.getSheet("Yearly Report"), transactions)
                     writeCategoryAnalysis(book.getSheet("Category Analysis"), transactions)
-                    writeNetWorth(book.getSheet("Net Worth"), accounts, assetsMaster, investmentsMaster, debtsMaster)
+                    writeNetWorth(book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster, transactions)
                     writeRecurring(book.getSheet("Recurring"), recurringMaster)
-                    writeDashboard(book.getSheet("Dashboard"), transactions, accounts, assetsMaster, investmentsMaster, debtsMaster)
+                    writeDashboard(book.getSheet("Dashboard"), transactions, accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
                     val profileDataRow = book.getSheet("Profile").getRow(0) ?: book.getSheet("Profile").createRow(0)
                     profileDataRow.createCell(0).setCellValue("User Name")
                     profileDataRow.createCell(1).setCellValue(context.getSharedPreferences("trackpense", Context.MODE_PRIVATE).getString("profile_name", "") ?: "")
@@ -436,9 +442,9 @@ object WorkbookSync {
         names.forEach { book.createSheet(it) }
         ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
-        ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID"))
+        ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (₹)"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
@@ -454,9 +460,9 @@ object WorkbookSync {
         val names = listOf("Start Here","Dashboard","Accounts","Bank Account Master","Transactions","Transfers","Investments","Debts",
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets","Investment Valuations","Debt History")
         names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
-        ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID"))
+        ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (₹)"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
@@ -479,13 +485,43 @@ object WorkbookSync {
         }
     }
 
-    private fun writeAccounts(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AccountEntity>, conflicts: Set<String>) {
+    private fun calculateAccountBalances(
+        accounts: List<AccountEntity>,
+        transactions: List<TransactionEntity>
+    ): Map<String, Double> {
+        val balances = accounts.associate { it.accountId to it.openingBalance }.toMutableMap()
+        val accountIdsByName = accounts.associate { it.accountName.trim().lowercase() to it.accountId }
+        transactions.forEach { transaction ->
+            val sourceId = accountIdsByName[transaction.accountName.trim().lowercase()]
+            when (transaction.transactionType.lowercase()) {
+                "income" -> if (sourceId != null) balances[sourceId] = (balances[sourceId] ?: 0.0) + transaction.amount
+                "expense", "investment" -> if (sourceId != null) balances[sourceId] = (balances[sourceId] ?: 0.0) - transaction.amount
+                "transfer" -> {
+                    if (sourceId != null) balances[sourceId] = (balances[sourceId] ?: 0.0) - transaction.amount
+                    val targetName = Regex("To:\\s*(.*?)\\s*(?:·|$)", RegexOption.IGNORE_CASE)
+                        .find(transaction.notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    val targetId = accountIdsByName[targetName.lowercase()]
+                    if (targetId != null) balances[targetId] = (balances[targetId] ?: 0.0) + transaction.amount
+                }
+            }
+        }
+        return balances
+    }
+
+    private fun writeAccounts(
+        sheet: org.apache.poi.ss.usermodel.Sheet,
+        items: List<AccountEntity>,
+        balances: Map<String, Double>,
+        conflicts: Set<String>
+    ) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.accountId in conflicts }.forEach { item ->
             val row = byId[item.accountId] ?: sheet.createRow(nextRow(sheet))
             row.text(0,item.accountName); row.text(1,item.institution); row.text(2,item.accountType); row.text(3,item.currency)
-            row.num(4,item.openingBalance); if (row.string(5).isBlank()) row.num(5,item.openingBalance); row.text(6,item.notes)
+            row.num(4,item.openingBalance)
+            row.num(5, balances[item.accountId] ?: item.openingBalance)
+            row.text(6,item.notes)
             row.text(7,item.accountId); row.text(8,item.updatedAt)
             row.text(9,hash(listOf(item.accountName,item.institution,item.accountType,item.currency,item.openingBalance.toString(),row.string(5),item.notes)))
         }
@@ -497,13 +533,14 @@ object WorkbookSync {
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
             val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
             val income = if (item.transactionType == "income") item.amount else 0.0
-            val expense = if (item.transactionType != "income") item.amount else 0.0
+            val expense = if (item.transactionType == "expense") item.amount else 0.0
             row.text(0,item.transactionDate); row.text(1,item.transactionDate.take(7)); row.text(2,item.transactionDate.take(4))
             row.text(3,item.description.ifBlank { item.merchantOrPayee.ifBlank { item.category } })
             row.text(4,item.category); row.text(5,item.subcategory); row.num(6,income); row.num(7,expense)
             row.text(8,item.accountName); row.text(9,item.paymentMethod); row.text(11,if(item.isRecurring) "Yes" else "No")
             row.text(12,item.notes); row.text(13,item.referenceNumber); row.text(14,item.transactionId); row.text(15,item.updatedAt)
             row.text(17,item.transactionType); row.text(18,item.investmentId.orEmpty())
+            row.num(19,item.amount)
             row.text(16,hash(transactionValues(row)))
         }
     }
@@ -583,12 +620,14 @@ object WorkbookSync {
     private fun writeNetWorth(
         sheet: org.apache.poi.ss.usermodel.Sheet,
         accounts: List<AccountEntity>,
+        accountBalances: Map<String, Double>,
         assets: List<AssetEntity>,
         investments: List<InvestmentEntity>,
-        debts: List<DebtEntity>
+        debts: List<DebtEntity>,
+        transactions: List<TransactionEntity>
     ) {
         val rows = mutableListOf<List<Any>>()
-        accounts.forEach { rows.add(listOf(it.accountName, "Account", it.openingBalance, it.institution)) }
+        accounts.forEach { rows.add(listOf(it.accountName, "Account", accountBalances[it.accountId] ?: it.openingBalance, it.institution)) }
         assets.forEach { rows.add(listOf(it.name, it.category, it.currentValue, it.notes)) }
         investments.forEach { rows.add(listOf(it.name, "Investment · ${it.category}", it.currentValue, it.platform)) }
         debts.forEach { rows.add(listOf(it.title, "Debt · ${it.direction}", -it.outstandingAmount, it.personOrInstitution)) }
@@ -610,6 +649,7 @@ object WorkbookSync {
         sheet: org.apache.poi.ss.usermodel.Sheet,
         transactions: List<TransactionEntity>,
         accounts: List<AccountEntity>,
+        accountBalances: Map<String, Double>,
         assets: List<AssetEntity>,
         investments: List<InvestmentEntity>,
         debts: List<DebtEntity>
@@ -618,8 +658,8 @@ object WorkbookSync {
         val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
         val investmentFlows = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
         val transfers = transactions.filter { it.transactionType == "transfer" }.sumOf { it.amount }
-        val netWorth = accounts.sumOf { it.openingBalance } + assets.sumOf { it.currentValue } +
-            investments.sumOf { it.currentValue } - debts.sumOf { it.outstandingAmount }
+        val netWorth = accounts.sumOf { accountBalances[it.accountId] ?: it.openingBalance } +
+            assets.sumOf { it.currentValue } + investments.sumOf { it.currentValue } - debts.sumOf { it.outstandingAmount }
         writeTableRows(sheet, listOf(
             listOf("Total Income", income),
             listOf("Total Expenses", expenses),
@@ -701,7 +741,7 @@ object WorkbookSync {
     private fun transactionValues(row: Row) = listOf(
         row.string(0), row.string(3), row.string(4), row.string(5), row.number(6).toString(),
         row.number(7).toString(), row.string(8), row.string(9), row.string(10), row.string(11),
-        row.string(12), row.string(13), row.string(17), row.string(18)
+        row.string(12), row.string(13), row.string(17), row.string(18), row.number(19).toString()
     )
 
     private fun nextRow(sheet: org.apache.poi.ss.usermodel.Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
