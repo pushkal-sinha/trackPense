@@ -3,7 +3,6 @@ package com.trackpense.app
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -13,7 +12,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 
 class TrackPenseAddTransactionWidget : AppWidgetProvider() {
@@ -22,15 +20,33 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
+        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+            val ids = intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS) ?: intArrayOf()
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    ids.forEach { id ->
+                        val accounts = TrackPenseDatabase.get(context).dao().allAccounts().ifEmpty {
+                            listOf(AccountEntity(createdAt = LocalDateTime.now().toString(), updatedAt = LocalDateTime.now().toString()))
+                        }
+                        render(context, id, accounts, "")
+                    }
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
         val action = intent.action ?: return
-        if (action == ACTION_REFRESH) {
-            renderAsync(context, id)
+        if (action !in setOf(ACTION_TYPE, ACTION_DIGIT, ACTION_CATEGORY, ACTION_ACCOUNT, ACTION_DATE, ACTION_TARGET, ACTION_SAVE)) {
+            super.onReceive(context, intent)
             return
         }
+        val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
+            try {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val key = "widget_$id"
             var type = prefs.getString("${key}_type", "expense") ?: "expense"
@@ -104,6 +120,11 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                 .putString("${key}_message", message)
                 .apply()
             render(context, id, accounts, message)
+            } catch (error: Exception) {
+                android.util.Log.e("TrackPenseWidget", "Widget action failed", error)
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
@@ -201,6 +222,5 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         private const val ACTION_TARGET = "com.trackpense.widget.TARGET"
         private const val ACTION_DATE = "com.trackpense.widget.DATE"
         private const val ACTION_SAVE = "com.trackpense.widget.SAVE"
-        private const val ACTION_REFRESH = "com.trackpense.widget.REFRESH"
     }
 }
