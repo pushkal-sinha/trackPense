@@ -50,6 +50,39 @@ private enum class AppTab(val label: String) {
     HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
 }
 
+private fun categoryIcon(category: String) = when (category.lowercase()) {
+    "food & dining" -> Icons.Default.Restaurant
+    "groceries" -> Icons.Default.ShoppingBasket
+    "shopping" -> Icons.Default.ShoppingBag
+    "housing & rent", "home loan" -> Icons.Default.Home
+    "utilities" -> Icons.Default.ElectricBolt
+    "transport", "auto loan", "vehicle loan" -> Icons.Default.DirectionsCar
+    "fuel" -> Icons.Default.LocalGasStation
+    "healthcare" -> Icons.Default.MedicalServices
+    "education", "education loan" -> Icons.Default.School
+    "entertainment" -> Icons.Default.Movie
+    "travel" -> Icons.Default.Flight
+    "personal care" -> Icons.Default.Spa
+    "insurance" -> Icons.Default.Shield
+    "emi & loan", "debt repayment", "ppf", "epf", "nps" -> Icons.Default.AccountBalance
+    "family" -> Icons.Default.People
+    "gifts & donations", "gift" -> Icons.Default.CardGiftcard
+    "taxes", "fees & charges" -> Icons.Default.Receipt
+    "salary", "business income", "freelance", "rental income", "bonus" -> Icons.Default.Payments
+    "interest", "dividend", "mutual fund" -> Icons.Default.TrendingUp
+    "stocks", "etf" -> Icons.Default.ShowChart
+    "fixed deposit" -> Icons.Default.Savings
+    "bonds" -> Icons.Default.Description
+    "gold" -> Icons.Default.Diamond
+    "crypto" -> Icons.Default.CurrencyBitcoin
+    "personal loan" -> Icons.Default.Person
+    "business loan" -> Icons.Default.Business
+    "credit card" -> Icons.Default.CreditCard
+    "loan against property" -> Icons.Default.RealEstateAgent
+    "money lent" -> Icons.Default.Handshake
+    "other" -> Icons.Default.Category
+    else -> Icons.Default.ReceiptLong
+}
 private fun tabIcon(item: AppTab) = when (item) {
     AppTab.HOME -> Icons.Default.Home
     AppTab.ACTIVITY -> Icons.Default.ReceiptLong
@@ -875,9 +908,7 @@ private fun TransactionRow(t: TransactionEntity) {
     val sign = when (t.transactionType) { "income" -> "+"; "expense" -> "−"; else -> "" }
     val tint = when (t.transactionType) { "income" -> Green; "expense" -> Red; "investment" -> Gold; else -> Muted }
     val icon = when (t.transactionType) {
-        "income" -> Icons.Default.ArrowDownward
-        "expense" -> Icons.Default.ArrowUpward
-        "investment" -> Icons.Default.TrendingUp
+        "income", "expense", "investment" -> categoryIcon(t.category)
         else -> Icons.Default.SwapHoriz
     }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
