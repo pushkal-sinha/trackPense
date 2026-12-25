@@ -65,6 +65,20 @@ data class AssetEntity(
     val updatedAt: String
 )
 
+@Entity(tableName = "investments")
+data class InvestmentEntity(
+    @PrimaryKey val investmentId: String = UUID.randomUUID().toString(),
+    val name: String,
+    val category: String,
+    val platform: String = "",
+    val purchaseDate: String = "",
+    val initialInvestedAmount: Double = 0.0,
+    val currentValue: Double = 0.0,
+    val notes: String = "",
+    val isArchived: Boolean = false,
+    val createdAt: String,
+    val updatedAt: String
+)
 @Dao
 interface TrackPenseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -100,11 +114,21 @@ interface TrackPenseDao {
 
     @Query("UPDATE assets SET isArchived = 1, updatedAt = :stamp WHERE assetId = :id")
     suspend fun archiveAsset(id: String, stamp: String)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertInvestment(item: InvestmentEntity)
+    @Query("SELECT * FROM investments WHERE isArchived = 0 ORDER BY name")
+    fun observeInvestments(): Flow<List<InvestmentEntity>>
+    @Query("SELECT * FROM investments ORDER BY name")
+    suspend fun allInvestments(): List<InvestmentEntity>
+    @Query("UPDATE investments SET currentValue = :value, updatedAt = :stamp WHERE investmentId = :id")
+    suspend fun updateInvestmentValue(id: String, value: Double, stamp: String)
+    @Query("UPDATE investments SET isArchived = 1, updatedAt = :stamp WHERE investmentId = :id")
+    suspend fun archiveInvestment(id: String, stamp: String)
 }
 
 @Database(
-    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class],
-    version = 2,
+    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class TrackPenseDatabase : RoomDatabase() {
@@ -132,6 +156,11 @@ abstract class TrackPenseDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS investments (investmentId TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, platform TEXT NOT NULL, purchaseDate TEXT NOT NULL, initialInvestedAmount REAL NOT NULL, currentValue REAL NOT NULL, notes TEXT NOT NULL, isArchived INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)")
+            }
+        }
         @Volatile
         private var INSTANCE: TrackPenseDatabase? = null
 
@@ -141,7 +170,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrackPenseDatabase::class.java,
                     "trackpense.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
