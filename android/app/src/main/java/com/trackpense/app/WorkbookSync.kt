@@ -71,6 +71,9 @@ object WorkbookSync {
                         val snapshot = row.string(9)
                         val currentHash = hash(listOf(name, row.string(1), row.string(2), row.string(3),
                             row.string(4), row.string(5), row.string(6)))
+                        if (row.string(7).isBlank()) {
+                            row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, currentHash)
+                        }
                         val old = localAccounts[id]
                         val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
                         if (changedInWorkbook && old != null && old.updatedAt > stamp) {
@@ -111,6 +114,9 @@ object WorkbookSync {
                         val snapshot = row.string(16)
                         val values = transactionValues(row)
                         val currentHash = hash(values)
+                        if (row.string(14).isBlank()) {
+                            row.text(14, id); row.text(15, LocalDateTime.now().toString()); row.text(16, currentHash)
+                        }
                         val old = localTransactions[id]
                         val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
                         if (changedInWorkbook && old != null && old.updatedAt > stamp) {
@@ -159,6 +165,9 @@ object WorkbookSync {
                         val snapshot = row.string(9)
                         val values = listOf(date, from, to, amount.toString(), row.string(4), row.string(5), row.string(6))
                         val changed = snapshot.isNotBlank() && snapshot != hash(values)
+                        if (row.string(7).isBlank()) {
+                            row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, hash(values))
+                        }
                         val old = localTransactions[id]
                         if (changed && old != null && old.updatedAt > stamp) {
                             conflicts++
@@ -194,6 +203,9 @@ object WorkbookSync {
                         val values = listOf(row.string(0),row.string(1),row.string(2),row.number(3).toString(),
                             row.number(4).toString(),row.string(5),row.string(6),row.string(7))
                         val changed = snapshot.isNotBlank() && snapshot != hash(values)
+                        if (row.string(8).isBlank()) {
+                            row.text(8, id); row.text(9, LocalDateTime.now().toString()); row.text(10, hash(values))
+                        }
                         val old = localAssets[id]
                         if (changed && old != null && old.updatedAt > stamp) {
                             conflicts++
