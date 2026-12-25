@@ -971,16 +971,16 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(money.format(account.openingBalance + movement), fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { deleteTarget = account }, modifier = Modifier.size(34.dp)) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete account", tint = Red, modifier = Modifier.size(19.dp)) }
+                        TextButton(onClick = { deleteTarget = account }) { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Red, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Delete", color = Red) }
                     }
                 }
             }
         }
-        item { Text("Deleting an account keeps its past transactions in your history.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+        item { Text("Deleting an account also removes its linked transactions and transfers.", color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
     deleteTarget?.let { account ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete account?") },
-            text = { Text("Remove this account? Past transactions will remain in your history.") },
+            text = { Text("Permanently delete this account and its linked transactions and transfers? This cannot be undone.") },
             confirmButton = { TextButton(onClick = { onDelete(account); deleteTarget = null }) { Text("Delete", color = Red) } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
