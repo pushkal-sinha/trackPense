@@ -333,7 +333,7 @@ private fun TrackPenseApp(
     var showSetupWizard by remember { mutableStateOf(false) }
     var resetSetupInProgress by remember { mutableStateOf(false) }
     var recurringCatchUpReady by remember { mutableStateOf(false) }
-    var recurringCatchUpProgress by remember { mutableIntStateOf(0) }
+    var recurringCatchUpProgress by remember { mutableStateOf(0) }
     var recurringCatchUpTotal by remember { mutableIntStateOf(0) }
     var recurringCatchUpMessage by remember { mutableStateOf("Checking your scheduled transactions…") }
     val scope = rememberCoroutineScope()
@@ -567,6 +567,7 @@ private fun TrackPenseApp(
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { dao.insertRecurringTransaction(item.copy(isActive = !item.isActive, updatedAt = LocalDateTime.now().toString())) } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
@@ -606,10 +607,7 @@ private fun TrackPenseApp(
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
             Card(Modifier.fillMaxWidth().padding(horizontal = 32.dp), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                    CircularProgressIndicator(
-                        progress = { if (recurringCatchUpTotal > 0) recurringCatchUpProgress.toFloat() / recurringCatchUpTotal else 0f },
-                        modifier = Modifier.size(48.dp), strokeWidth = 4.dp
-                    )
+                    CircularProgressIndicator(modifier = Modifier.size(48.dp), strokeWidth = 4.dp)
                     Text("Updating your finances", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
                         if (recurringCatchUpTotal > 0) "Adding missed recurring transactions so your balances and reports stay up to date."
@@ -620,7 +618,7 @@ private fun TrackPenseApp(
                     if (recurringCatchUpTotal > 0) {
                         Text(recurringCatchUpProgress.toString() + " of " + recurringCatchUpTotal + " transactions", color = Green, style = MaterialTheme.typography.labelMedium)
                         LinearProgressIndicator(
-                            progress = { recurringCatchUpProgress.toFloat() / recurringCatchUpTotal },
+                            progress = recurringCatchUpProgress.toFloat() / recurringCatchUpTotal,
                             modifier = Modifier.fillMaxWidth(), color = Green
                         )
                     }
@@ -936,9 +934,9 @@ private fun RecurringTransactionDialog(
                         targetAccount = if (type == "transfer") target else "",
                         category = category.trim(),
                         notes = note.trim(),
-                        startDate = if (old == null) start.toString() else old.startDate,
+                        startDate = start.toString(),
                         nextDueDate = nextDate.toString(),
-                        recurrenceDay = if (old == null) start.dayOfMonth else old.recurrenceDay,
+                        recurrenceDay = if (old == null || start.toString() != old.startDate) start.dayOfMonth else old.recurrenceDay,
                         isActive = old?.isActive ?: true,
                         createdAt = old?.createdAt ?: stamp,
                         updatedAt = stamp
