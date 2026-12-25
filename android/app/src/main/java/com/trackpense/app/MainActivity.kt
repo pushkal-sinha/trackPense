@@ -74,12 +74,12 @@ private fun categoryIcon(category: String) = when (category.lowercase()) {
     "fixed deposit" -> Icons.Default.Savings
     "bonds" -> Icons.Default.Description
     "gold" -> Icons.Default.Diamond
-    "crypto" -> Icons.Default.CurrencyBitcoin
+    "crypto" -> Icons.Default.ShowChart
     "personal loan" -> Icons.Default.Person
     "business loan" -> Icons.Default.Business
     "credit card" -> Icons.Default.CreditCard
-    "loan against property" -> Icons.Default.RealEstateAgent
-    "money lent" -> Icons.Default.Handshake
+    "loan against property" -> Icons.Default.Home
+    "money lent" -> Icons.Default.People
     "other" -> Icons.Default.Category
     else -> Icons.Default.ReceiptLong
 }
@@ -1676,6 +1676,8 @@ private fun SetupWizard(
     var invested by remember { mutableStateOf("") }
     var current by remember { mutableStateOf("") }
     var debtName by remember { mutableStateOf("") }
+    var debtType by remember { mutableStateOf("Home Loan") }
+    var debtTypeExpanded by remember { mutableStateOf(false) }
     var debtDirection by remember { mutableStateOf("I owe") }
     var debtPerson by remember { mutableStateOf("") }
     var debtAmount by remember { mutableStateOf("") }
@@ -1736,6 +1738,12 @@ private fun SetupWizard(
                     3 -> {
                         Text("Add loans or money owed to you.")
                         OutlinedTextField(debtName, { debtName = it }, label = { Text("Debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        ExposedDropdownMenuBox(expanded = debtTypeExpanded, onExpandedChange = { debtTypeExpanded = it }) {
+                            OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(debtTypeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                            ExposedDropdownMenu(expanded = debtTypeExpanded, onDismissRequest = { debtTypeExpanded = false }) {
+                                listOf("Home Loan", "Auto Loan", "Vehicle Loan", "Personal Loan", "Education Loan", "Business Loan", "Credit Card", "Money Lent", "Other").forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { debtType = item; debtTypeExpanded = false }) }
+                            }
+                        }
                         Text("Direction", style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = debtDirection == "I owe", onClick = { debtDirection = "I owe" }, label = { Text("I owe") })
@@ -1747,7 +1755,7 @@ private fun SetupWizard(
                             val amount = debtAmount.toDoubleOrNull()
                             if (debtName.isNotBlank() && amount != null && amount >= 0) scope.launch {
                                 val stamp = LocalDateTime.now().toString()
-                                val debt = DebtEntity(title = debtName.trim(), direction = debtDirection, personOrInstitution = debtPerson.trim(), originalAmount = amount, outstandingAmount = amount, startDate = LocalDate.now().toString(), createdAt = stamp, updatedAt = stamp)
+                                val debt = DebtEntity(title = debtName.trim(), direction = debtDirection, debtType = debtType, personOrInstitution = debtPerson.trim(), originalAmount = amount, outstandingAmount = amount, startDate = LocalDate.now().toString(), createdAt = stamp, updatedAt = stamp)
                                 dao.insertDebt(debt)
                                 dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = amount, createdAt = stamp))
                                 debtName = ""; debtPerson = ""; debtAmount = ""; message = "Debt added."
