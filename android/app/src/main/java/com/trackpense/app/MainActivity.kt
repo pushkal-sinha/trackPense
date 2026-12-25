@@ -224,6 +224,19 @@ class MainActivity : ComponentActivity() {
                 } else {
                     TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
                         lifecycleScope.launch {
+                            var workbookDeleted = true
+                            runCatching {
+                                val folderUri = workbookFolderUri
+                                val fileUri = workbookFileUri
+                                if (fileUri != null) {
+                                    val file = androidx.documentfile.provider.DocumentFile.fromSingleUri(this@MainActivity, fileUri)
+                                    workbookDeleted = file?.delete() == true
+                                } else if (folderUri != null) {
+                                    val folder = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@MainActivity, folderUri)
+                                    val workbook = folder?.findFile("TrackPense Finance Tracker.xlsx")
+                                    if (workbook != null) workbookDeleted = workbook.delete()
+                                }
+                            }.onFailure { workbookDeleted = false }
                             TrackPenseDatabase.get(this@MainActivity).clearAllTables()
                             runCatching {
                                 workbookFolderUri?.let { contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
@@ -237,7 +250,8 @@ class MainActivity : ComponentActivity() {
                             appUnlocked = true
                             workbookStatus = "Choose a folder to create your Excel workbook."
                             themeMode = "System"
-                            Toast.makeText(this@MainActivity, "App data reset. Set up TrackPense again.", Toast.LENGTH_LONG).show()
+                            val resetMessage = if (workbookDeleted) "App data and connected workbook reset." else "App data reset, but the workbook could not be deleted. Delete it from your files before reconnecting."
+                            Toast.makeText(this@MainActivity, resetMessage, Toast.LENGTH_LONG).show()
                             onResetComplete()
                         }
                     }) { enabled ->
