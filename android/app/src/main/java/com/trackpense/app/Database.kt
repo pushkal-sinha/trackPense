@@ -31,7 +31,8 @@ data class TransactionEntity(
     val recurrenceRule: String = "",
     val source: String = "manual",
     val syncVersion: Int = 1,
-    val synced: Boolean = false
+    val synced: Boolean = false,
+    val investmentId: String? = null
 )
 
 @Entity(tableName = "accounts")
@@ -226,6 +227,8 @@ interface TrackPenseDao {
     suspend fun archiveInvestment(id: String, stamp: String)
     @Query("DELETE FROM investments WHERE investmentId = :id")
     suspend fun deleteInvestment(id: String)
+    @Query("DELETE FROM investment_valuations WHERE investmentId = :id")
+    suspend fun deleteInvestmentValuations(id: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDebt(item: DebtEntity)
@@ -249,7 +252,7 @@ interface TrackPenseDao {
 
 @Database(
     entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class, DeletedAccountEntity::class, RecurringTransactionEntity::class],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class TrackPenseDatabase : RoomDatabase() {
@@ -321,6 +324,11 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                 database.execSQL("CREATE TABLE IF NOT EXISTS recurring_transactions (recurringId TEXT NOT NULL PRIMARY KEY, transactionType TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, accountId TEXT NOT NULL, accountName TEXT NOT NULL, targetAccount TEXT NOT NULL, category TEXT NOT NULL, notes TEXT NOT NULL, startDate TEXT NOT NULL, nextDueDate TEXT NOT NULL, recurrenceDay INTEGER NOT NULL, isActive INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)")
             }
         }
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE transactions ADD COLUMN investmentId TEXT")
+            }
+        }
         @Volatile
         private var INSTANCE: TrackPenseDatabase? = null
 
@@ -330,7 +338,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrackPenseDatabase::class.java,
                     "trackpense.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
             }
     }
 }
