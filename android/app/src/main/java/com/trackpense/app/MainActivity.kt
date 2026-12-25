@@ -44,6 +44,17 @@ private enum class AppTab(val label: String) {
     HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
 }
 
+private fun tabIcon(item: AppTab) = when (item) {
+    AppTab.HOME -> Icons.Default.Home
+    AppTab.ACTIVITY -> Icons.Default.ReceiptLong
+    AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
+    AppTab.ASSETS -> Icons.Default.Inventory2
+    AppTab.INVESTMENTS -> Icons.Default.TrendingUp
+    AppTab.DEBTS -> Icons.Default.CreditCard
+    AppTab.INSIGHTS -> Icons.Default.BarChart
+    AppTab.SETTINGS -> Icons.Default.Settings
+}
+
 class MainActivity : ComponentActivity() {
     private var workbookFolderUri: Uri? = null
     private var workbookStatus by mutableStateOf("Choose a folder to create your Excel workbook.")
@@ -161,29 +172,17 @@ private fun TrackPenseApp(
     val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
     val net = income - expenses - investments
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val tabletLayout = maxWidth >= 700.dp
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
+            if (!tabletLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
                 AppTab.values().forEach { item ->
-                    val icon = when (item) {
-                        AppTab.HOME -> Icons.Default.Home
-                        AppTab.ACTIVITY -> Icons.Default.ReceiptLong
-                        AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
-                        AppTab.ASSETS -> Icons.Default.Inventory2
-                        AppTab.INVESTMENTS -> Icons.Default.TrendingUp
-                        AppTab.DEBTS -> Icons.Default.CreditCard
-                        AppTab.INSIGHTS -> Icons.Default.BarChart
-                        AppTab.SETTINGS -> Icons.Default.Settings
-                    }
-                    NavigationBarItem(
-                        selected = tab == item,
-                        onClick = { tab = item },
-                        icon = { Icon(icon, contentDescription = item.label) },
-                        label = { Text(item.label, style = MaterialTheme.typography.labelSmall) }
-                    )
+                    NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(tabIcon(item), contentDescription = item.label) }, label = { Text(item.label, style = MaterialTheme.typography.labelSmall) })
                 }
             }
+        },
         },
         floatingActionButton = {
             if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS) {
@@ -193,6 +192,14 @@ private fun TrackPenseApp(
             }
         }
     ) { padding ->
+        Row(Modifier.fillMaxSize()) {
+            if (tabletLayout) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                AppTab.values().forEach { item ->
+                    NavigationRailItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(tabIcon(item), contentDescription = item.label) }, label = { Text(item.label) }, alwaysShowLabel = true)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
         when (tab) {
             AppTab.HOME -> HomeScreen(
                 Modifier.padding(padding), income, expenses, investments, net, transactions,
@@ -221,6 +228,10 @@ private fun TrackPenseApp(
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
             AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged)
         }
+                }
+            }
+        }
+    }
     }
 
     if (showWorkbookSetup) {
