@@ -409,7 +409,8 @@ private fun TrackPenseApp(
     val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
     val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
     val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
-    val net = income - expenses - investments
+    val externalTransfers = transactions.filter { it.transactionType == "transfer" && it.notes.contains("· External ·") }.sumOf { it.amount }
+    val net = income - expenses - investments - externalTransfers
     val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullRefreshState(
@@ -801,7 +802,7 @@ private fun TrackPenseApp(
                         transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                         createdAt = stamp, updatedAt = stamp, transactionType = type,
                         amount = amount, accountName = account, category = category, investmentId = investmentId,
-                        merchantOrPayee = category, notes = if (type == "transfer") "To: $target · $note" else note
+                        merchantOrPayee = category, notes = if (type == "transfer") transferNotes(target, note) else note
                     )
                 )
                 showEntry = false
@@ -1294,7 +1295,7 @@ private fun HomeScreen(
                 merchantOrPayee = category, investmentId = investmentId,
                 accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId,
                 accountName = account,
-                notes = if (type == "transfer") "To: $target · $note" else note
+                notes = if (type == "transfer") transferNotes(target, note) else note
             ))
             recentEditTarget = null
         })
@@ -1498,7 +1499,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
 
     editingTarget?.let { transaction ->
         TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, investmentId ->
-            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
+            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") transferNotes(target, note) else note))
             editingTarget = null
         })
     }
@@ -2550,6 +2551,7 @@ private fun TransactionDialog(
     var category by remember { mutableStateOf(initial?.category ?: "Food & Dining") }
     var customCategory by remember { mutableStateOf("") }
     var account by remember { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName ?: "Cash") }
+    var externalTransfer by remember { mutableStateOf(initial?.notes?.contains("· External ·") == true) }
     var target by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter("To: ")?.substringBefore(" · ") ?: accounts.getOrNull(1)?.accountName ?: "") }
     var note by remember { mutableStateOf(initial?.notes ?: "") }
     var date by remember { mutableStateOf(initial?.transactionDate ?: LocalDate.now().toString()) }
@@ -2566,7 +2568,7 @@ private fun TransactionDialog(
     val resolvedCategory = if (type == "investment") selectedHolding?.name.orEmpty() else if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
     val validDate = runCatching { LocalDate.parse(date) }.isSuccess
-    val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && target != account))
+    val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && (externalTransfer || target != account)))
 
     if (showDatePicker) {
         val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
@@ -2710,15 +2712,23 @@ private fun TransactionDialog(
                     }
                 }
                 if (type == "transfer") {
-                    ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
-                        OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
-                        ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
-                            accounts.filter { it.accountName != account }.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, onClick = { target = item.accountName; targetExpanded = false }) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to "My account", true to "Someone else").forEach { (external, label) ->
+                            FilterChip(selected = externalTransfer == external, onClick = { externalTransfer = external; target = if (external) target.takeIf { it.isNotBlank() && accounts.none { a -> a.accountName == it } } ?: "" else accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty() }, label = { Text(label) })
                         }
                     }
-                    if (accounts.size < 2) Text("Add another account before recording a transfer.", color = Red, style = MaterialTheme.typography.bodySmall)
+                    if (externalTransfer) {
+                        OutlinedTextField(target, { target = it }, label = { Text("Recipient name") }, placeholder = { Text("e.g. Dad") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                        Text("External transfers reduce your remaining money but are not counted as expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
+                            OutlinedTextField(target, {}, readOnly = true, label = { Text("To your account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                            ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
+                                accounts.filter { it.accountName != account }.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, onClick = { target = item.accountName; targetExpanded = false }) }
+                            }
+                        }
+                        if (accounts.size < 2) Text("Add another account to transfer between your own accounts.", color = Red, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 OutlinedTextField(
                     value = date,
@@ -2739,7 +2749,7 @@ private fun TransactionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedHolding != null)) onSave(type, amount.toDouble(), resolvedCategory, account, target, note, date, if (type == "investment") selectedInvestmentId else null) },
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedHolding != null)) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, if (type == "investment") selectedInvestmentId else null) },
                 enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedHolding != null), shape = RoundedCornerShape(14.dp)) {
                 Text(if (initial == null) "Save transaction" else "Save changes")
             }
@@ -2769,6 +2779,8 @@ private fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, Double
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+private fun transferNotes(target: String, note: String): String = if (target.startsWith("External:")) "To: ${target.removePrefix("External:").trim()} · External · $note" else "To: $target · $note"
 
 private fun transferDestination(notes: String): String =
     Regex("To:\\s*(.*?)\\s*(?:·|$)").find(notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
