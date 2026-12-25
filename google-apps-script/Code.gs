@@ -45,6 +45,8 @@ function doPost(e) {
     lock.waitLock(20000);
     let created = 0;
     let updated = 0;
+    let ignored = 0;
+    const counts = {};
     try {
       const collections = [
         ["accounts", body.accounts || [], upsertAccount_],
@@ -54,19 +56,22 @@ function doPost(e) {
       ];
       collections.forEach(([name, rows, writer]) => {
         if (!Array.isArray(rows)) throw new Error("Invalid " + name + " collection.");
+        counts[name] = { received: rows.length, created: 0, updated: 0, ignored: 0 };
         rows.forEach(item => {
-          if (!item || typeof item !== "object") return;
+          if (!item || typeof item !== "object") { counts[name].ignored++; ignored++; return; }
           received++;
           const result = writer(ss, item);
-          if (result === "created") created++;
-          if (result === "updated") updated++;
+          if (result === "created") { created++; counts[name].created++; }
+          else if (result === "updated") { updated++; counts[name].updated++; }
+          else { ignored++; counts[name].ignored++; }
         });
       });
     } finally {
       lock.releaseLock();
     }
     return json_({
-      ok: true, received: received, created: created, updated: updated,
+      ok: true, received: received, created: created, updated: updated, ignored: ignored,
+      collections: counts,
       synced_at: new Date().toISOString(),
       message: "Synced to the existing TrackPense workbook."
     });
@@ -98,14 +103,37 @@ function findOrAppendRow_(table, id) {
   if (!id) throw new Error("A record is missing its stable ID.");
   const sheet = table.sheet;
   const cfg = table.config;
-  const last = Math.max(sheet.getLastRow(), cfg.firstDataRow - 1);
-  if (last >= cfg.firstDataRow) {
-    const values = sheet.getRange(cfg.firstDataRow, cfg.idColumn, last - cfg.firstDataRow + 1, 1).getDisplayValues();
-    for (let i = 0; i < values.length; i++) {
-      if (String(values[i][0]) === String(id)) return { row: cfg.firstDataRow + i, exists: true };
-    }
+
+  // Do not use sheet.getLastRow(): Transactions has month/year formulas filled
+  // down the sheet, so getLastRow() can point hundreds of blank rows too low.
+  const rowCount = sheet.getMaxRows() - cfg.firstDataRow + 1;
+  const ids = sheet.getRange(cfg.firstDataRow, cfg.idColumn, rowCount, 1).getDisplayValues();
+  let existingRow = 0;
+  let firstEmptyRow = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const value = String(ids[i][0] || "").trim();
+    const row = cfg.firstDataRow + i;
+    if (value === String(id)) existingRow = row;
+    if (!value && !firstEmptyRow) firstEmptyRow = row;
   }
-  const row = Math.max(sheet.getLastRow() + 1, cfg.firstDataRow);
+
+  if (existingRow) {
+    // Earlier versions appended below the pre-filled formulas. Move such
+    // records into the first available ID row while preserving B:C formulas.
+    if (firstEmptyRow && existingRow > firstEmptyRow) {
+      const width = cfg.idColumn;
+      const oldValues = sheet.getRange(existingRow, 1, 1, width).getValues()[0];
+      sheet.getRange(firstEmptyRow, 1).setValue(oldValues[0]);
+      if (width >= 4) sheet.getRange(firstEmptyRow, 4, 1, width - 3).setValues([oldValues.slice(3, width)]);
+      sheet.getRange(existingRow, 1).clearContent();
+      if (width >= 4) sheet.getRange(existingRow, 4, 1, width - 3).clearContent();
+      return { row: firstEmptyRow, exists: true };
+    }
+    return { row: existingRow, exists: true };
+  }
+
+  const row = firstEmptyRow || (cfg.firstDataRow + rowCount);
+  if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), row - sheet.getMaxRows());
   sheet.getRange(row, cfg.idColumn).setValue(String(id));
   return { row: row, exists: false };
 }
