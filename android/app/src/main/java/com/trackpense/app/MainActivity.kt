@@ -557,12 +557,12 @@ private fun TrackPenseApp(
                 ) {
                     Box(Modifier.widthIn(max = 1200.dp).fillMaxSize().nestedScroll(refreshConnection)) {
                         when (tab) {
-                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, profileName,
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, investmentHoldings, profileName,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
@@ -813,7 +813,7 @@ private fun TrackPenseApp(
     }
 
     if (showEntry) {
-        TransactionDialog(accounts = accounts, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date ->
+        TransactionDialog(accounts = accounts, holdings = investmentHoldings, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date, investmentId ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
                 dao.insertTransaction(
@@ -821,7 +821,7 @@ private fun TrackPenseApp(
                         transactionDate = date,
                         transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                         createdAt = stamp, updatedAt = stamp, transactionType = type,
-                        amount = amount, accountName = account, category = category,
+                        amount = amount, accountName = account, category = category, investmentId = investmentId,
                         merchantOrPayee = category, notes = if (type == "transfer") "To: $target · $note" else note
                     )
                 )
@@ -1118,7 +1118,7 @@ private fun PageHeader(title: String, subtitle: String, action: (@Composable () 
 @Composable
 private fun HomeScreen(
     modifier: Modifier, income: Double, expenses: Double, investments: Double, net: Double,
-    transactions: List<TransactionEntity>, accounts: List<AccountEntity>, profileName: String, onAdd: () -> Unit, syncMessage: String,
+    transactions: List<TransactionEntity>, accounts: List<AccountEntity>, holdings: List<InvestmentEntity>, profileName: String, onAdd: () -> Unit, syncMessage: String,
     onSync: () -> Unit, syncing: Boolean,
     onDeleteTransaction: (TransactionEntity) -> Unit,
     onUpdateTransaction: (TransactionEntity) -> Unit
@@ -1309,10 +1309,10 @@ private fun HomeScreen(
         )
     }
     recentEditTarget?.let { transaction ->
-        TransactionDialog(accounts = accounts, onDismiss = { recentEditTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date ->
+        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { recentEditTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, investmentId ->
             onUpdateTransaction(transaction.copy(
                 transactionDate = date, transactionType = type, amount = amount, category = category,
-                merchantOrPayee = category,
+                merchantOrPayee = category, investmentId = investmentId,
                 accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId,
                 accountName = account,
                 notes = if (type == "transfer") "To: $target · $note" else note
@@ -1345,7 +1345,7 @@ private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.g
 }
 
 @Composable
-private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, initialAccount: String? = null, onDelete: (TransactionEntity) -> Unit, onUpdate: (TransactionEntity) -> Unit) {
+private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, holdings: List<InvestmentEntity>, initialAccount: String? = null, onDelete: (TransactionEntity) -> Unit, onUpdate: (TransactionEntity) -> Unit) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
     var accountFilter by remember(initialAccount) { mutableStateOf(initialAccount ?: "All") }
@@ -1518,8 +1518,8 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
     }
 
     editingTarget?.let { transaction ->
-        TransactionDialog(accounts = accounts, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date ->
-            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
+        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, investmentId ->
+            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
             editingTarget = null
         })
     }
@@ -2561,8 +2561,8 @@ private fun EmptyState(title: String, subtitle: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TransactionDialog(
-    accounts: List<AccountEntity>, onDismiss: () -> Unit,
-    onSave: (String, Double, String, String, String, String, String) -> Unit,
+    accounts: List<AccountEntity>, holdings: List<InvestmentEntity> = emptyList(), onDismiss: () -> Unit,
+    onSave: (String, Double, String, String, String, String, String, String?) -> Unit,
     initial: TransactionEntity? = null
 ) {
     var type by remember { mutableStateOf(initial?.transactionType ?: "expense") }
