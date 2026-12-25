@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private var workbookFolderUri: Uri? = null
     private var workbookStatus by mutableStateOf("Choose a folder to create your Excel workbook.")
     private var workbookSyncing = false
+    private var workbookSyncRequestedAgain = false
     private val dao by lazy { TrackPenseDatabase.get(this).dao() }
 
     private fun queueWorkbookSync() {
@@ -56,16 +57,26 @@ class MainActivity : ComponentActivity() {
             workbookStatus = "Choose a folder in Settings to enable workbook sync."
             return
         }
-        if (workbookSyncing) return
+        if (workbookSyncing) {
+            workbookSyncRequestedAgain = true
+            return
+        }
         lifecycleScope.launch {
             workbookSyncing = true
-            workbookStatus = "Syncing Excel workbook…"
-            val result = WorkbookSync.sync(this@MainActivity, folder, dao)
-            workbookStatus = result.fold(
-                onSuccess = { it.message },
-                onFailure = { "Workbook sync failed: ${it.message ?: "Check folder access."}" }
-            )
-            workbookSyncing = false
+            try {
+                do {
+                    workbookSyncRequestedAgain = false
+                    val activeFolder = workbookFolderUri ?: break
+                    workbookStatus = "Syncing Excel workbook…"
+                    val result = WorkbookSync.sync(this@MainActivity, activeFolder, dao)
+                    workbookStatus = result.fold(
+                        onSuccess = { it.message },
+                        onFailure = { "Workbook sync failed: ${it.message ?: "Check folder access."}" }
+                    )
+                } while (workbookSyncRequestedAgain)
+            } finally {
+                workbookSyncing = false
+            }
         }
     }
 
@@ -132,6 +143,7 @@ private fun TrackPenseApp(
     var showEntry by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showAsset by remember { mutableStateOf(false) }
+    var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
@@ -193,6 +205,21 @@ private fun TrackPenseApp(
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
             AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged)
         }
+    }
+
+    if (showWorkbookSetup) {
+        AlertDialog(
+            onDismissRequest = { showWorkbookSetup = false },
+            title = { Text("Set up your Excel workbook") },
+            text = { Text("Choose a folder where TrackPense will create and keep your personal finance workbook updated. Your data remains on your device or the storage location you choose.") },
+            confirmButton = {
+                Button(onClick = {
+                    showWorkbookSetup = false
+                    onChooseFolder()
+                }) { Text("Choose folder") }
+            },
+            dismissButton = { TextButton(onClick = { showWorkbookSetup = false }) { Text("Later") } }
+        )
     }
 
     if (showEntry) {
