@@ -1504,7 +1504,7 @@ private fun TransactionDialog(
     var category by remember { mutableStateOf(initial?.category ?: "Food & Dining") }
     var customCategory by remember { mutableStateOf("") }
     var account by remember { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName ?: "Cash") }
-    var target by remember { mutableStateOf(initial?.notes?.substringAfter("To: ")?.substringBefore(" · ")?.takeIf { it != initial.notes } ?: accounts.getOrNull(1)?.accountName ?: "") }
+    var target by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter("To: ")?.substringBefore(" · ") ?: accounts.getOrNull(1)?.accountName ?: "") }
     var note by remember { mutableStateOf(initial?.notes ?: "") }
     var date by remember { mutableStateOf(initial?.transactionDate ?: LocalDate.now().toString()) }
     var categoryExpanded by remember { mutableStateOf(false) }
