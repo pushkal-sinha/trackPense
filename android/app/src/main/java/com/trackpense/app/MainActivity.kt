@@ -226,7 +226,8 @@ private fun TrackPenseApp(
     var showAsset by remember { mutableStateOf(false) }
     var showInvestment by remember { mutableStateOf(false) }
     var showDebt by remember { mutableStateOf(false) }
-    var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder") && profileName.isNotBlank()) }
+    var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
+    var createWorkbookAfterWizard by remember { mutableStateOf(false) }
     var showSetupWizard by remember { mutableStateOf(profileName.isBlank()) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
@@ -481,7 +482,10 @@ private fun TrackPenseApp(
             onAppLockChange = onAppLockChange,
             onComplete = {
                 showSetupWizard = false
-                if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true
+                if (createWorkbookAfterWizard) {
+                    createWorkbookAfterWizard = false
+                    onChooseFolder()
+                }
                 onDataChanged()
                 scope.launch { refreshAccounts() }
             }
@@ -495,11 +499,11 @@ private fun TrackPenseApp(
             text = { Text("Create a fresh workbook, or connect an existing TrackPense workbook to restore your accounts and financial history when changing phones.") },
             confirmButton = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { showWorkbookSetup = false; onChooseFolder() }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
+                    Button(onClick = { showWorkbookSetup = false; createWorkbookAfterWizard = true; showSetupWizard = true }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
                     OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth()) { Text("Use an existing workbook") }
                 }
             },
-            dismissButton = { TextButton(onClick = { showWorkbookSetup = false }) { Text("Later") } }
+            dismissButton = { TextButton(onClick = { showWorkbookSetup = false; if (profileName.isBlank()) showSetupWizard = true }) { Text("Later") } }
         )
     }
 
