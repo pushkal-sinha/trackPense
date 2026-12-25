@@ -1647,8 +1647,16 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
             valuation == null || entry.transactionDate > valuation.asOnDate ||
                 (entry.transactionDate == valuation.asOnDate && entry.createdAt > valuation.createdAt)
         }.sumOf { it.amount }
-        holding.copy(initialInvestedAmount = holding.initialInvestedAmount + entries.sumOf { it.amount },
-            currentValue = holding.currentValue + addedSinceValuation)
+        val totalInvested = holding.initialInvestedAmount + entries.sumOf { it.amount }
+        // Before the first manual valuation, portfolio value starts at the invested principal.
+        // This also repairs older auto-created holdings whose opening/current values were saved as zero.
+        val hasRecordedValuation = valuation != null
+        val baselineValue = if (!hasRecordedValuation && holding.currentValue == 0.0) totalInvested
+            else if (hasRecordedValuation && valuation!!.value == 0.0 && holding.currentValue == 0.0 && totalInvested > 0.0)
+                totalInvested
+            else holding.currentValue
+        holding.copy(initialInvestedAmount = totalInvested,
+            currentValue = baselineValue + addedSinceValuation)
     }
     val invested = displayed.sumOf { it.initialInvestedAmount }
     val current = displayed.sumOf { it.currentValue }
