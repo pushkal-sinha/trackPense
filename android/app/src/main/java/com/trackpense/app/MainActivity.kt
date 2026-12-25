@@ -49,6 +49,37 @@ private enum class AppTab(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private var googleAccessToken: String? = null
+    private var driveStatus by mutableStateOf("Not connected")
+
+    private fun connectGoogleDrive() {
+        GoogleDriveAccess.requestAuthorization(
+            this,
+            onToken = { token ->
+                googleAccessToken = token
+                driveStatus = "Google account authorized"
+            },
+            onError = { message -> driveStatus = "Connection failed: $message" }
+        )
+    }
+
+    @Deprecated("Deprecated in Android, retained for the Google authorization resolution callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == GoogleDriveAccess.REQUEST_CODE) {
+            if (resultCode == RESULT_OK) {
+                val token = GoogleDriveAccess.tokenFromResult(this, data)
+                if (token.isNullOrBlank()) {
+                    driveStatus = "Authorization was not completed"
+                } else {
+                    googleAccessToken = token
+                    driveStatus = "Google account authorized"
+                }
+            } else {
+                driveStatus = "Google authorization cancelled"
+            }
+        }
+    }
     private fun queueSheetsSync() {
         val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(constraints).build()
@@ -79,7 +110,7 @@ class MainActivity : ComponentActivity() {
                 background = Cream, surface = Color.White, onSurface = Ink
             )
             MaterialTheme(colorScheme = colors) {
-                TrackPenseApp(dao, themeMode, { themeMode = it }, { queueSheetsSync() })
+                TrackPenseApp(dao, themeMode, { themeMode = it }, { queueSheetsSync() }, driveStatus, { connectGoogleDrive() })
             }
         }
     }
@@ -169,7 +200,7 @@ private fun TrackPenseApp(
             )
             AppTab.ASSETS -> AssetsScreen(Modifier.padding(padding), assets, { showAsset = true }) { asset -> scope.launch { dao.archiveAsset(asset.assetId, LocalDateTime.now().toString()) } }
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
-            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, syncMessage)
+            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, syncMessage, driveStatus, onConnectGoogleDrive)
         }
     }
 
@@ -560,7 +591,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String) {
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, driveStatus: String, onConnectGoogleDrive: () -> Unit) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         item { PageHeader("Settings", "Make TrackPense work your way") }
         item {
@@ -586,7 +617,24 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                 }
             }
         }
-        item { SettingsRow(Icons.Default.CloudSync, "Google Sheets", "Connect your own Google Drive spreadsheet", "Setup pending") }
+        item {
+            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CloudSync, null, tint = Green)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Google Sheets", fontWeight = FontWeight.SemiBold)
+                            Text("Connect your own Google Drive", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text(driveStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onConnectGoogleDrive, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (driveStatus == "Google account authorized") "Reconnect Google Drive" else "Connect Google Drive")
+                    }
+                }
+            }
+        }
         item { SettingsRow(Icons.Default.Security, "Privacy & security", "App lock and encrypted backups", "Coming soon") }
         item { SettingsRow(Icons.Default.Widgets, "Home screen widgets", "Quick balance and add transaction", "Coming soon") }
         item { SettingsRow(Icons.Default.Info, "About TrackPense", "Your money, in balance.", "Version 0.1.0") }
