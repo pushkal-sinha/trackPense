@@ -4,19 +4,25 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Symmetrical artwork, optically centered at (54,54) inside the launcher safe zone. -->
-    <path
-        android:fillColor="#A8C99C"
-        android:pathData="M27,43 C29,37 34,34 41,32 L68,26 C75,24 81,29 81,36 L81,43 Z" />
-    <path
-        android:fillColor="#FCF1E0"
-        android:pathData="M24,47 C24,40 29,36 36,36 L72,36 C80,36 84,41 84,49 L84,73 C84,81 79,84 72,84 L36,84 C29,84 24,80 24,73 Z" />
-    <path
-        android:fillColor="#4E895C"
-        android:pathData="M34,67 C34,64 36,62 39,62 C42,62 44,64 44,67 L44,76 L34,76 Z
-            M49,60 C49,57 51,55 54,55 C57,55 59,57 59,60 L59,76 L49,76 Z
-            M64,53 C64,50 66,48 69,48 C72,48 74,50 74,53 L74,76 L64,76 Z" />
-    <path
-        android:fillColor="#82AD7D"
-        android:pathData="M46,39 L62,39 C64,39 66,41 66,43 C66,45 64,47 62,47 L46,47 C44,47 42,45 42,43 C42,41 44,39 46,39 Z" />
+    <!-- Reduced to 72% so the wallet has generous breathing room in launcher and splash masks. -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <path
+            android:fillColor="#A8C99C"
+            android:pathData="M27,43 C29,37 34,34 41,32 L68,26 C75,24 81,29 81,36 L81,43 Z" />
+        <path
+            android:fillColor="#FCF1E0"
+            android:pathData="M24,47 C24,40 29,36 36,36 L72,36 C80,36 84,41 84,49 L84,73 C84,81 79,84 72,84 L36,84 C29,84 24,80 24,73 Z" />
+        <path
+            android:fillColor="#4E895C"
+            android:pathData="M34,67 C34,64 36,62 39,62 C42,62 44,64 44,67 L44,76 L34,76 Z
+                M49,60 C49,57 51,55 54,55 C57,55 59,57 59,60 L59,76 L49,76 Z
+                M64,53 C64,50 66,48 69,48 C72,48 74,50 74,53 L74,76 L64,76 Z" />
+        <path
+            android:fillColor="#82AD7D"
+            android:pathData="M46,39 L62,39 C64,39 66,41 66,43 C66,45 64,47 62,47 L46,47 C44,47 42,45 42,43 C42,41 44,39 46,39 Z" />
+    </group>
 </vector>
