@@ -380,6 +380,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
         ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
         ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
