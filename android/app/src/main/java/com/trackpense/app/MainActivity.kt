@@ -240,6 +240,9 @@ private fun TrackPenseApp(
 
     suspend fun refreshAccounts() { accounts = dao.allAccounts() }
     LaunchedEffect(Unit) { refreshAccounts() }
+    LaunchedEffect(workbookStatus, profileName) {
+        if (profileName.isBlank() && workbookStatus.startsWith("Workbook updated")) showSetupWizard = true
+    }
 
     val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
     val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
