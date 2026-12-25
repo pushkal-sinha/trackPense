@@ -389,10 +389,14 @@ private fun TrackPenseApp(
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
-                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value -> scope.launch {
-                                dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged()
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
                             } }
-                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }) { debt, payment ->
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateDebtBalance(debt.debtId, amount, amount <= 0.0, stamp)
+                                dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)); onDataChanged()
+                            } }) { debt, payment ->
                                 scope.launch {
                                     val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
                                     val stamp = LocalDateTime.now().toString()
