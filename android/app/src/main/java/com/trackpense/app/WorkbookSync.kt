@@ -512,6 +512,123 @@ object WorkbookSync {
         }
     }
 
+    private fun writeMonthlyTracking(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+        val rows = items.filter { it.transactionType != "transfer" }
+            .groupBy { it.transactionDate.take(7) }.toSortedMap().map { (month, entries) ->
+                val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
+                val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
+                val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
+                listOf(month, income, expenses, investments, income - expenses - investments)
+            }
+        writeTableRows(sheet, rows)
+    }
+
+    private fun writeYearlyTracking(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+        val rows = items.filter { it.transactionType != "transfer" }
+            .groupBy { it.transactionDate.take(4) }.toSortedMap().map { (year, entries) ->
+                val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
+                val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
+                val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
+                listOf(year, income, expenses, investments, income - expenses - investments)
+            }
+        writeTableRows(sheet, rows)
+    }
+
+    private fun writeYearlyReport(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+        val rows = items.filter { it.transactionType != "transfer" }
+            .groupBy { it.transactionDate.take(4) }.toSortedMap().flatMap { (year, entries) ->
+                val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
+                val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
+                val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
+                listOf(
+                    listOf("$year Income", income),
+                    listOf("$year Expenses", expenses),
+                    listOf("$year Investments", investments),
+                    listOf("$year Net Savings", income - expenses - investments)
+                )
+            }
+        writeTableRows(sheet, rows)
+    }
+
+    private fun writeCategoryAnalysis(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+        val rows = items.filter { it.transactionType == "expense" }
+            .groupBy { it.category.ifBlank { "Other" } }.map { (category, entries) ->
+                category to entries.sumOf { it.amount }
+            }.sortedByDescending { it.second }.map { listOf(it.first, it.second) }
+        writeTableRows(sheet, rows)
+    }
+
+    private fun writeNetWorth(
+        sheet: org.apache.poi.ss.usermodel.Sheet,
+        accounts: List<AccountEntity>,
+        assets: List<AssetEntity>,
+        investments: List<InvestmentEntity>,
+        debts: List<DebtEntity>
+    ) {
+        val rows = mutableListOf<List<Any>>()
+        accounts.forEach { rows.add(listOf(it.accountName, "Account", it.openingBalance, it.institution)) }
+        assets.forEach { rows.add(listOf(it.name, it.category, it.currentValue, it.notes)) }
+        investments.forEach { rows.add(listOf(it.name, "Investment · ${it.category}", it.currentValue, it.platform)) }
+        debts.forEach { rows.add(listOf(it.title, "Debt · ${it.direction}", -it.outstandingAmount, it.personOrInstitution)) }
+        writeTableRows(sheet, rows)
+    }
+
+    private fun writeRecurring(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<RecurringTransactionEntity>) {
+        val rows = items.map { item ->
+            listOf(
+                item.notes.ifBlank { item.category }, item.category, item.amount,
+                "Monthly · day ${item.recurrenceDay}", item.nextDueDate, item.accountName,
+                "${item.transactionType} · ${if (item.isActive) "Active" else "Paused"}"
+            )
+        }
+        writeTableRows(sheet, rows)
+    }
+
+    private fun writeDashboard(
+        sheet: org.apache.poi.ss.usermodel.Sheet,
+        transactions: List<TransactionEntity>,
+        accounts: List<AccountEntity>,
+        assets: List<AssetEntity>,
+        investments: List<InvestmentEntity>,
+        debts: List<DebtEntity>
+    ) {
+        val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
+        val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
+        val investmentFlows = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
+        val transfers = transactions.filter { it.transactionType == "transfer" }.sumOf { it.amount }
+        val netWorth = accounts.sumOf { it.openingBalance } + assets.sumOf { it.currentValue } +
+            investments.sumOf { it.currentValue } - debts.sumOf { it.outstandingAmount }
+        writeTableRows(sheet, listOf(
+            listOf("Total Income", income),
+            listOf("Total Expenses", expenses),
+            listOf("Investment Contributions", investmentFlows),
+            listOf("Transfers", transfers),
+            listOf("Net Savings", income - expenses - investmentFlows),
+            listOf("Accounts", accounts.size.toDouble()),
+            listOf("Net Worth (tracked)", netWorth)
+        ))
+    }
+
+    private fun writeTableRows(sheet: org.apache.poi.ss.usermodel.Sheet, rows: List<List<Any>>) {
+        val oldLast = sheet.lastRowNum
+        rows.forEachIndexed { offset, values ->
+            val rowIndex = 3 + offset
+            val row = sheet.getRow(rowIndex) ?: sheet.createRow(rowIndex)
+            values.forEachIndexed { column, value ->
+                val cell = row.getCell(column) ?: row.createCell(column)
+                when (value) {
+                    is Number -> cell.setCellValue(value.toDouble())
+                    else -> cell.setCellValue(value.toString())
+                }
+            }
+        }
+        for (index in oldLast downTo (3 + rows.size)) {
+            val row = sheet.getRow(index) ?: continue
+            sheet.removeRow(row)
+            if (index < sheet.lastRowNum) sheet.shiftRows(index + 1, sheet.lastRowNum, -1)
+        }
+    }
+
     private fun writeDebts(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<DebtEntity>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row -> row.string(9).takeIf { it.isNotBlank() }?.let { byId[it] = row } }
