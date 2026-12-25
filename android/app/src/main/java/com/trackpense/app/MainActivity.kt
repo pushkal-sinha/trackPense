@@ -2409,7 +2409,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Reset app data", fontWeight = FontWeight.SemiBold)
                     Text("Erase all accounts, transactions, investments, debts, assets, history and app preferences from this device, then start the setup wizard again.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Text("Your Excel workbook file will not be deleted. The app will be disconnected from it.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("The connected Excel workbook will also be deleted when the reset succeeds. If Android or the storage provider blocks deletion, the app will report that the workbook could not be deleted.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { showResetConfirmation = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)) {
                         Icon(Icons.Default.RestartAlt, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -2459,7 +2459,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
         AlertDialog(
             onDismissRequest = { showResetConfirmation = false },
             title = { Text("Reset all app data?") },
-            text = { Text("This permanently deletes all TrackPense data stored on this device and removes the workbook connection. Your Excel file itself will remain untouched. You will need to complete the setup wizard again.") },
+            text = { Text("This permanently deletes all TrackPense data stored on this device and attempts to delete the connected Excel workbook file as well. If Android or the storage provider blocks deletion, the app will report that separately. You will need to complete the setup wizard again.") },
             confirmButton = {
                 Button(onClick = {
                     showResetConfirmation = false
