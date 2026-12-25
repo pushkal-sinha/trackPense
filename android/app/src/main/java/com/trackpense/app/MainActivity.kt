@@ -150,13 +150,13 @@ private fun TrackPenseApp(
                     if (!syncing) {
                         syncing = true
                         scope.launch {
-                            val pending = dao.pendingTransactions()
+                            val transactionsToSync = dao.allTransactions()
                             val syncAccounts = dao.allAccounts()
                             val result = withContext(Dispatchers.IO) {
-                                SheetsSync.sync(syncAccounts, pending)
+                                SheetsSync.sync(syncAccounts, transactionsToSync)
                             }
                             syncMessage = result.getOrElse { "Sync failed: ${it.message}" }
-                            if (result.isSuccess && pending.isNotEmpty()) dao.markSynced(pending.map { it.transactionId })
+                            if (result.isSuccess && transactionsToSync.isNotEmpty()) dao.markSynced(transactionsToSync.map { it.transactionId })
                             syncing = false
                         }
                     }
