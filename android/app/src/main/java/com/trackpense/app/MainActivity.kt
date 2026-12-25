@@ -66,6 +66,15 @@ private val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 private val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
+private val TransferBlue = Color(0xFF3986D7)
+
+private fun transactionTypeColor(type: String): Color = when (type) {
+    "income" -> Green
+    "expense" -> Red
+    "investment" -> Gold
+    "transfer" -> TransferBlue
+    else -> Muted
+}
 
 private enum class AppTab(val label: String) {
     HOME("Home"), ACTIVITY("Activity"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
@@ -1585,7 +1594,7 @@ private fun SwipeTransactionRow(transaction: TransactionEntity, onDelete: () -> 
 private fun TransactionRow(t: TransactionEntity) {
     val expense = t.transactionType == "expense"
     val sign = when (t.transactionType) { "income" -> "+"; "expense" -> "−"; else -> "" }
-    val tint = when (t.transactionType) { "income" -> Green; "expense" -> Red; "investment" -> Gold; else -> Muted }
+    val tint = transactionTypeColor(t.transactionType)
     val icon = when (t.transactionType) {
         "income", "expense", "investment" -> categoryIcon(t.category)
         else -> Icons.Default.SwapHoriz
@@ -2663,10 +2672,10 @@ private fun TransactionDialog(
                                     onClick = { type = kind },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f),
+                                    color = if (selected) transactionTypeColor(kind).copy(alpha = .13f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f),
                                     border = androidx.compose.foundation.BorderStroke(
                                         width = if (selected) 1.dp else 0.dp,
-                                        color = if (selected) Green.copy(alpha = .45f) else Color.Transparent
+                                        color = if (selected) transactionTypeColor(kind).copy(alpha = .55f) else Color.Transparent
                                     )
                                 ) {
                                     Row(
@@ -2674,9 +2683,9 @@ private fun TransactionDialog(
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(icon, contentDescription = null, tint = if (selected) Green else Muted, modifier = Modifier.size(18.dp))
+                                        Icon(icon, contentDescription = null, tint = if (selected) transactionTypeColor(kind) else Muted, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(7.dp))
-                                        Text(label, color = if (selected) Green else MaterialTheme.colorScheme.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                        Text(label, color = if (selected) transactionTypeColor(kind) else MaterialTheme.colorScheme.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                     }
                                 }
                             }
