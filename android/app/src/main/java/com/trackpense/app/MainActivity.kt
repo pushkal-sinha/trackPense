@@ -328,11 +328,11 @@ private fun TrackPenseApp(
     onAppLockChange: (Boolean) -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
+    var activityAccount by remember { mutableStateOf<String?>(null) }
+    var showNavigationMenu by remember { mutableStateOf(false) }
     BackHandler(enabled = tab != AppTab.HOME || showNavigationMenu) {
         if (showNavigationMenu) showNavigationMenu = false else tab = AppTab.HOME
     }
-    var activityAccount by remember { mutableStateOf<String?>(null) }
-    var showNavigationMenu by remember { mutableStateOf(false) }
     var tabletSidebarExpanded by remember { mutableStateOf(true) }
     var showEntry by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
