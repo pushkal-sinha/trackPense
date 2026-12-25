@@ -462,12 +462,12 @@ object WorkbookSync {
     private fun Row.string(index: Int): String = getCell(index)?.let { formatter.formatCellValue(it).trim() }.orEmpty()
     private fun Row.date(index: Int): String {
         val cell = getCell(index) ?: return ""
-        return if (cell.cellType == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+        return if (cell.cellTypeEnum == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
             cell.dateCellValue.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString()
         } else formatter.formatCellValue(cell).trim()
     }
     private fun Row.number(index: Int): Double = getCell(index)?.let { c ->
-        when (c.cellType) {
+        when (c.cellTypeEnum) {
             CellType.NUMERIC -> c.numericCellValue
             CellType.FORMULA -> runCatching { c.numericCellValue }.getOrDefault(0.0)
             else -> formatter.formatCellValue(c).replace(",", "").toDoubleOrNull() ?: 0.0
