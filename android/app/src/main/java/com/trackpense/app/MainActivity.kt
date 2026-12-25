@@ -41,7 +41,7 @@ private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INSIGHTS("Analytics"), SETTINGS("Settings")
+    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), INSIGHTS("Analytics"), SETTINGS("Settings")
 }
 
 class MainActivity : ComponentActivity() {
