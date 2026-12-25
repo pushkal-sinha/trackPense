@@ -150,6 +150,43 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         val targetIndex = prefs.getInt("${key}_target", 0).coerceIn(0, (targets.size - 1).coerceAtLeast(0))
         val date = runCatching { LocalDate.parse(prefs.getString("${key}_date", LocalDate.now().toString())) }.getOrDefault(LocalDate.now())
         val views = RemoteViews(context.packageName, R.layout.widget_add_transaction)
+        // Keep the home-screen widget in step with the accent selected in app Settings.
+        val accentName = context.getSharedPreferences("trackpense", Context.MODE_PRIVATE)
+            .getString("accent_color", "Green") ?: "Green"
+        val accent = when (accentName) {
+            "Blue" -> android.graphics.Color.rgb(0x39, 0x78, 0xD4)
+            "Purple" -> android.graphics.Color.rgb(0x88, 0x60, 0xC9)
+            "Amber" -> android.graphics.Color.rgb(0xC1, 0x84, 0x25)
+            "Rose" -> android.graphics.Color.rgb(0xC4, 0x5B, 0x78)
+            else -> android.graphics.Color.rgb(0x24, 0x5B, 0x45)
+        }
+        fun shade(color: Int, factor: Float): Int = android.graphics.Color.rgb(
+            (android.graphics.Color.red(color) * factor).toInt().coerceIn(0, 255),
+            (android.graphics.Color.green(color) * factor).toInt().coerceIn(0, 255),
+            (android.graphics.Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        )
+        val deepAccent = shade(accent, 0.48f)
+        val softAccent = shade(accent, 0.30f)
+        views.setInt(R.id.widget_root, "setBackgroundColor", shade(accent, 0.20f))
+        listOf(R.id.widget_expense, R.id.widget_income, R.id.widget_transfer, R.id.widget_investment)
+            .forEach { viewId ->
+                views.setInt(viewId, "setBackgroundColor", if (
+                    (viewId == R.id.widget_expense && type == "expense") ||
+                    (viewId == R.id.widget_income && type == "income") ||
+                    (viewId == R.id.widget_transfer && type == "transfer") ||
+                    (viewId == R.id.widget_investment && type == "investment")
+                ) accent else softAccent)
+            }
+        listOf(
+            R.id.widget_amount, R.id.widget_category_prev, R.id.widget_category_next,
+            R.id.widget_account_prev, R.id.widget_account_next, R.id.widget_target_prev,
+            R.id.widget_target_next, R.id.widget_key_1, R.id.widget_key_2, R.id.widget_key_3,
+            R.id.widget_key_4, R.id.widget_key_5, R.id.widget_key_6, R.id.widget_key_7,
+            R.id.widget_key_8, R.id.widget_key_9, R.id.widget_key_clear, R.id.widget_key_0,
+            R.id.widget_key_delete, R.id.widget_key_decimal
+        ).forEach { views.setInt(it, "setBackgroundColor", deepAccent) }
+        views.setInt(R.id.widget_save, "setBackgroundColor", accent)
+        views.setTextColor(R.id.widget_save, android.graphics.Color.WHITE)
         views.setTextViewText(R.id.widget_amount, if (amount.isBlank()) "₹ 0" else "₹ $amount")
         views.setTextViewText(R.id.widget_category, categories[categoryIndex])
         views.setTextViewText(R.id.widget_account, account.accountName)
