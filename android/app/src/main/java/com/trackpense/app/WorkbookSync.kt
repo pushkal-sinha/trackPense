@@ -394,9 +394,9 @@ object WorkbookSync {
         items.filterNot { it.accountId in conflicts }.forEach { item ->
             val row = byId[item.accountId] ?: sheet.createRow(nextRow(sheet))
             row.text(0,item.accountName); row.text(1,item.institution); row.text(2,item.accountType); row.text(3,item.currency)
-            row.num(4,item.openingBalance); row.num(5,item.openingBalance); row.text(6,item.notes)
+            row.num(4,item.openingBalance); if (row.string(5).isBlank()) row.num(5,item.openingBalance); row.text(6,item.notes)
             row.text(7,item.accountId); row.text(8,item.updatedAt)
-            row.text(9,hash(listOf(item.accountName,item.institution,item.accountType,item.currency,item.openingBalance.toString(),item.openingBalance.toString(),item.notes)))
+            row.text(9,hash(listOf(item.accountName,item.institution,item.accountType,item.currency,item.openingBalance.toString(),row.string(5),item.notes)))
         }
     }
 
