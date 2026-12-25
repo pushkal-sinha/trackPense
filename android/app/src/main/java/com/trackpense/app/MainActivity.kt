@@ -103,6 +103,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        if (appLockEnabled) appUnlocked = false
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         if (appLockEnabled && !appUnlocked) requestDeviceUnlock()
