@@ -1,17 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#A8C99C"
-        android:pathData="M23,42 C26,36 32,34 40,32 L72,23 C79,21 84,25 84,32 L84,39 Z" />
-    <path android:fillColor="#FCF1E0"
-        android:pathData="M18,48 C18,40 24,36 32,36 L77,36 C86,36 91,41 91,49 L91,77 C91,86 85,91 76,91 L32,91 C23,91 18,86 18,77 Z" />
-    <path android:fillColor="#4E895C"
-        android:pathData="M32,75 C32,72 34,70 37,70 C40,70 42,72 42,75 L42,81 L32,81 Z
-        M46,66 C46,63 48,61 51,61 C54,61 56,63 56,66 L56,81 L46,81 Z
-        M60,59 C60,56 62,54 65,54 C68,54 70,56 70,59 L70,81 L60,81 Z" />
-    <path android:fillColor="#82AD7D"
-        android:pathData="M75,47 L88,47 C93,47 96,50 96,55 L96,62 C96,67 93,70 88,70 L75,70 C70,70 67,67 67,62 L67,55 C67,50 70,47 75,47 Z" />
-    <path android:fillColor="#FCF1E0"
-        android:pathData="M81.5,53.5 A2.8,2.8 0,1 0,81.5 59.1 A2.8,2.8 0,1 0,81.5 53.5 Z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Keep the artwork inside Android's 66dp adaptive-icon safe zone. -->
+    <path
+        android:fillColor="#A8C99C"
+        android:pathData="M29,43 C31,39 35,37 41,35 L69,28 C75,26 80,30 80,36 L80,41 Z" />
+    <path
+        android:fillColor="#FCF1E0"
+        android:pathData="M26,47 C26,41 30,38 36,38 L72,38 C79,38 83,42 83,49 L83,73 C83,80 79,84 72,84 L37,84 C30,84 26,80 26,73 Z" />
+    <path
+        android:fillColor="#4E895C"
+        android:pathData="M37,68 C37,65 39,63 42,63 C45,63 47,65 47,68 L47,76 L37,76 Z
+            M50,62 C50,59 52,57 55,57 C58,57 60,59 60,62 L60,76 L50,76 Z
+            M63,56 C63,53 65,51 68,51 C71,51 73,53 73,56 L73,76 L63,76 Z" />
+    <path
+        android:fillColor="#82AD7D"
+        android:pathData="M70,48 L81,48 C85,48 87,51 87,55 L87,62 C87,66 85,68 81,68 L70,68 C66,68 64,66 64,62 L64,55 C64,51 66,48 70,48 Z" />
+    <path
+        android:fillColor="#FCF1E0"
+        android:pathData="M76,54 A2.5,2.5 0,1 0,76 59 A2.5,2.5 0,1 0,76 54 Z" />
 </vector>
