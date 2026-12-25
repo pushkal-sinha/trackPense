@@ -336,7 +336,8 @@ object WorkbookSync {
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
-                    ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+                    ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
                     ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Total (₹)"))
@@ -385,7 +386,7 @@ object WorkbookSync {
     }
 
     private fun ensureSheets(book: Workbook) {
-        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments",
+        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets")
         names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
@@ -399,6 +400,7 @@ object WorkbookSync {
         listOf(7,8,9).forEach { book.getSheet("Transfers").setColumnHidden(it, true) }
         listOf(11,12,13).forEach { book.getSheet("Investments").setColumnHidden(it, true) }
         listOf(8,9,10).forEach { book.getSheet("Assets").setColumnHidden(it, true) }
+        listOf(9,10,11).forEach { book.getSheet("Debts").setColumnHidden(it, true) }
     }
 
     private fun ensureHeader(sheet: org.apache.poi.ss.usermodel.Sheet, rowIndex: Int, headers: List<String>) {
