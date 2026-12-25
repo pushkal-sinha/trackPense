@@ -306,22 +306,52 @@ private fun TrackPenseApp(
                 }
             },
             text = {
-                Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    AppTab.values().forEach { item ->
-                        val selected = tab == item
-                        Surface(
-                            onClick = { tab = item; showNavigationMenu = false },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f)
-                        ) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
+                if (tabletLayout) {
+                    Column(Modifier.widthIn(min = 440.dp).heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AppTab.values().toList().chunked(2).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                rowItems.forEach { item ->
+                                    val selected = tab == item
+                                    Surface(
+                                        onClick = { tab = item; showNavigationMenu = false },
+                                        modifier = Modifier.weight(1f).height(104.dp),
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f),
+                                        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = .35f)) else null
+                                    ) {
+                                        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                            Box(Modifier.size(38.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
+                                                Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
+                                            }
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
                                 }
-                                Spacer(Modifier.width(13.dp))
-                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
-                                else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        AppTab.values().forEach { item ->
+                            val selected = tab == item
+                            Surface(
+                                onClick = { tab = item; showNavigationMenu = false },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f)
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
+                                    }
+                                    Spacer(Modifier.width(13.dp))
+                                    Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                    if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
+                                    else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                                }
                             }
                         }
                     }
