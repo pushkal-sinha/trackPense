@@ -361,9 +361,9 @@ private fun TrackPenseApp(
                     windowInsets = WindowInsets.navigationBars
                 ) {
                     NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
-                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
                     NavigationBarItem(selected = tab == AppTab.INSIGHTS, onClick = { tab = AppTab.INSIGHTS }, icon = { Icon(Icons.Default.BarChart, contentDescription = "Analytics") }, label = { Text("Analytics") })
-                    NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.ACTIVITY, AppTab.INSIGHTS), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") })
+                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
+                    NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.INSIGHTS, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") })
                 }
             }
         },
