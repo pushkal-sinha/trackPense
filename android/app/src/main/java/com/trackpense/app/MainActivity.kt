@@ -847,9 +847,17 @@ private fun TrackPenseApp(
                             )
                         }
                     }
+                    TextButton(
+                        onClick = { showWorkbookSetup = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("Later", textAlign = TextAlign.Center)
+                        }
+                    }
                 }
-            },
-            dismissButton = { TextButton(onClick = { showWorkbookSetup = false }) { Text("Later") } }
+            }
         )
     }
 
