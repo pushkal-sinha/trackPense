@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -327,6 +328,9 @@ private fun TrackPenseApp(
     onAppLockChange: (Boolean) -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
+    BackHandler(enabled = tab != AppTab.HOME || showNavigationMenu) {
+        if (showNavigationMenu) showNavigationMenu = false else tab = AppTab.HOME
+    }
     var activityAccount by remember { mutableStateOf<String?>(null) }
     var showNavigationMenu by remember { mutableStateOf(false) }
     var tabletSidebarExpanded by remember { mutableStateOf(true) }
@@ -423,28 +427,22 @@ private fun TrackPenseApp(
     val net = income - expenses - investments
     val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
     val refreshThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
-    var pullDistance by remember(tab) { mutableStateOf(0f) }
-    val refreshConnection = remember(tab, refreshThreshold, onDataChanged) {
+    var pullDistance by remember { mutableFloatStateOf(0f) }
+    val latestRefresh by rememberUpdatedState(onDataChanged)
+    val refreshConnection = remember(refreshThreshold) {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f && pullDistance > 0f) {
-                    val used = minOf(pullDistance, -available.y)
-                    pullDistance -= used
-                    return Offset(0f, -used)
-                }
-                return Offset.Zero
-            }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 0f && source == NestedScrollSource.UserInput) {
-                    pullDistance = (pullDistance + available.y).coerceAtMost(refreshThreshold * 1.5f)
-                    return Offset(0f, available.y)
+                    pullDistance = (pullDistance + available.y * 0.65f).coerceAtMost(refreshThreshold * 1.5f)
+                } else if (available.y < 0f && pullDistance > 0f) {
+                    pullDistance = (pullDistance + available.y).coerceAtLeast(0f)
                 }
                 return Offset.Zero
             }
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 val shouldRefresh = pullDistance >= refreshThreshold
                 pullDistance = 0f
-                if (shouldRefresh) onDataChanged()
+                if (shouldRefresh) latestRefresh()
                 return Velocity.Zero
             }
         }
@@ -945,6 +943,13 @@ private fun RecurringScreen(
     }
 }
 
+private fun transactionCategories(type: String): List<String> = when (type) {
+    "income" -> listOf("Salary", "Business Income", "Freelance", "Interest", "Dividend", "Rental Income", "Bonus", "Gift", "Refund", "Other")
+    "investment" -> listOf("Mutual Fund", "Stocks", "ETF", "Fixed Deposit", "PPF", "EPF", "NPS", "Bonds", "Gold", "Crypto", "Other")
+    "transfer" -> listOf("Account Transfer", "Other")
+    else -> listOf("Food & Dining", "Groceries", "Shopping", "Housing & Rent", "Utilities", "Transport", "Fuel", "Healthcare", "Education", "Entertainment", "Travel", "Personal Care", "Insurance", "EMI & Loan", "Family", "Gifts & Donations", "Taxes", "Fees & Charges", "Other")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RecurringTransactionDialog(
@@ -955,7 +960,10 @@ private fun RecurringTransactionDialog(
 ) {
     var type by remember(initial?.recurringId) { mutableStateOf(initial?.transactionType ?: "expense") }
     var amount by remember(initial?.recurringId) { mutableStateOf(initial?.amount?.toString() ?: "") }
-    var category by remember(initial?.recurringId) { mutableStateOf(initial?.category ?: "") }
+    var category by remember(initial?.recurringId) { mutableStateOf(initial?.category ?: transactionCategories(initial?.transactionType ?: "expense").first()) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    val categories = transactionCategories(type)
+    LaunchedEffect(type) { if (category !in categories) category = categories.first() }
     var account by remember(initial?.recurringId) { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName.orEmpty()) }
     var target by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount ?: accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()) }
     var date by remember(initial?.recurringId) { mutableStateOf(initial?.startDate ?: LocalDate.now().toString()) }
@@ -997,7 +1005,12 @@ private fun RecurringTransactionDialog(
                     }
                 }
                 OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(category, { category = it }, label = { Text("Category / description") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                    OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                        categories.forEach { value -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(value), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(value) } }, onClick = { category = value; categoryExpanded = false }) }
+                    }
+                }
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
                     OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
@@ -1316,6 +1329,12 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
     var minAmount by remember { mutableStateOf("") }
     var maxAmount by remember { mutableStateOf("") }
     var showFilters by remember { mutableStateOf(false) }
+    var draftFilter by remember { mutableStateOf("All") }
+    var draftAccountFilter by remember { mutableStateOf("All") }
+    var draftCategoryFilter by remember { mutableStateOf("All") }
+    var draftPeriod by remember { mutableStateOf("All time") }
+    var draftMinAmount by remember { mutableStateOf("") }
+    var draftMaxAmount by remember { mutableStateOf("") }
     var accountMenu by remember { mutableStateOf(false) }
     var categoryMenu by remember { mutableStateOf(false) }
     var periodMenu by remember { mutableStateOf(false) }
@@ -1356,79 +1375,73 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("Search transactions") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                Box {
+                    IconButton(onClick = {
+                        draftFilter = filter; draftAccountFilter = accountFilter
+                        draftCategoryFilter = categoryFilter; draftPeriod = period
+                        draftMinAmount = minAmount; draftMaxAmount = maxAmount
+                        showFilters = true
+                    }) { Icon(Icons.Default.FilterList, contentDescription = "Open filters", tint = Green) }
+                    DropdownMenu(expanded = showFilters, onDismissRequest = { showFilters = false }, modifier = Modifier.widthIn(min = 280.dp, max = 340.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text("Filter transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Type", color = Muted, style = MaterialTheme.typography.labelMedium)
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                items(listOf("All", "expense", "income", "investment", "transfer")) { value ->
+                                    FilterChip(selected = draftFilter.equals(value, true), onClick = { draftFilter = value }, label = { Text(value.replaceFirstChar { it.uppercase() }) })
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { accountMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Account: " + draftAccountFilter, modifier = Modifier.weight(1f), maxLines = 1); Icon(Icons.Default.ArrowDropDown, null)
+                                }
+                                DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
+                                    (listOf("All") + accounts.map { it.accountName }.distinct()).forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftAccountFilter = value; accountMenu = false }) }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Category: " + draftCategoryFilter, modifier = Modifier.weight(1f), maxLines = 1); Icon(Icons.Default.ArrowDropDown, null)
+                                }
+                                DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                                    (listOf("All") + categories).forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftCategoryFilter = value; categoryMenu = false }) }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { periodMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Period: " + draftPeriod, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
+                                }
+                                DropdownMenu(expanded = periodMenu, onDismissRequest = { periodMenu = false }) {
+                                    listOf("All time", "This month", "Last month", "This year").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftPeriod = value; periodMenu = false }) }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(draftMinAmount, { draftMinAmount = it }, label = { Text("Min ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                OutlinedTextField(draftMaxAmount, { draftMaxAmount = it }, label = { Text("Max ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = {
+                                    filter = "All"; accountFilter = "All"; categoryFilter = "All"
+                                    period = "All time"; minAmount = ""; maxAmount = ""
+                                    draftFilter = "All"; draftAccountFilter = "All"; draftCategoryFilter = "All"
+                                    draftPeriod = "All time"; draftMinAmount = ""; draftMaxAmount = ""
+                                    showFilters = false
+                                }, modifier = Modifier.weight(1f)) { Text("Clear filter") }
+                                Button(onClick = {
+                                    filter = draftFilter; accountFilter = draftAccountFilter; categoryFilter = draftCategoryFilter
+                                    period = draftPeriod; minAmount = draftMinAmount; maxAmount = draftMaxAmount
+                                    showFilters = false
+                                }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Apply filter") }
+                            }
+                        }
+                    }
+                }
+            },
             shape = RoundedCornerShape(15.dp),
             singleLine = true
         )
         Spacer(Modifier.height(12.dp))
-        androidx.compose.foundation.lazy.LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            contentPadding = PaddingValues(end = 2.dp)
-        ) {
-            items(listOf("All", "expense", "income", "investment", "transfer")) { type ->
-                FilterChip(
-                    selected = filter.equals(type, true),
-                    onClick = { filter = type },
-                    label = { Text(type.replaceFirstChar { c -> c.uppercase() }) }
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { showFilters = !showFilters }) {
-                Icon(Icons.Default.FilterList, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(if (showFilters) "Hide filters" else "More filters")
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                query = ""; filter = "All"; accountFilter = "All"; categoryFilter = "All"
-                period = "All time"; minAmount = ""; maxAmount = ""
-            }) { Text("Clear all") }
-        }
-        if (accountFilter != "All") {
-            FilterChip(selected = true, onClick = { accountFilter = "All" },
-                label = { Text("Account: " + accountFilter) }, trailingIcon = { Icon(Icons.Default.Close, "Clear account filter", modifier = Modifier.size(16.dp)) })
-        }
-        if (showFilters) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box {
-                        OutlinedButton(onClick = { accountMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Account: " + accountFilter, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
-                        }
-                        DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
-                            (listOf("All") + accounts.map { it.accountName }.distinct()).forEach { value ->
-                                DropdownMenuItem(text = { Text(value) }, onClick = { accountFilter = value; accountMenu = false })
-                            }
-                        }
-                    }
-                    Box {
-                        OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Category: " + categoryFilter, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
-                        }
-                        DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                            (listOf("All") + categories).forEach { value ->
-                                DropdownMenuItem(text = { Text(value) }, onClick = { categoryFilter = value; categoryMenu = false })
-                            }
-                        }
-                    }
-                    Box {
-                        OutlinedButton(onClick = { periodMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Period: " + period, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
-                        }
-                        DropdownMenu(expanded = periodMenu, onDismissRequest = { periodMenu = false }) {
-                            listOf("All time", "This month", "Last month", "This year").forEach { value ->
-                                DropdownMenuItem(text = { Text(value) }, onClick = { period = value; periodMenu = false })
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(minAmount, { minAmount = it }, label = { Text("Min ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                        OutlinedTextField(maxAmount, { maxAmount = it }, label = { Text("Max ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
         Spacer(Modifier.height(8.dp))
         Text(filtered.size.toString() + " transactions", color = Muted, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(8.dp))
@@ -2507,12 +2520,7 @@ private fun TransactionDialog(
     var targetExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val categories = when (type) {
-        "income" -> listOf("Salary", "Business Income", "Freelance", "Interest", "Dividend", "Rental Income", "Bonus", "Gift", "Refund", "Other")
-        "investment" -> listOf("Mutual Fund", "Stocks", "ETF", "Fixed Deposit", "PPF", "EPF", "NPS", "Bonds", "Gold", "Crypto", "Other")
-        "transfer" -> listOf("Account Transfer", "Other")
-        else -> listOf("Food & Dining", "Groceries", "Shopping", "Housing & Rent", "Utilities", "Transport", "Fuel", "Healthcare", "Education", "Entertainment", "Travel", "Personal Care", "Insurance", "EMI & Loan", "Family", "Gifts & Donations", "Taxes", "Fees & Charges", "Other")
-    }
+    val categories = transactionCategories(type)
     LaunchedEffect(type) { if (type != initial?.transactionType) { category = categories.first(); customCategory = "" } }
     val resolvedCategory = if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
