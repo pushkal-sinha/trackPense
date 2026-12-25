@@ -31,6 +31,24 @@ data class WorkbookSyncResult(
  * IDs and snapshots are stored in extra columns so normal user-facing columns stay intact.
  */
 object WorkbookSync {
+    // Android does not provide the StAX implementation expected by Apache POI.
+    // Register the Aalto implementation bundled with poi-android before POI
+    // initializes ZipMarshaller / OPC package marshalling classes.
+    init {
+        System.setProperty(
+            "org.apache.poi.javax.xml.stream.XMLInputFactory",
+            "com.fasterxml.aalto.stax.InputFactoryImpl"
+        )
+        System.setProperty(
+            "org.apache.poi.javax.xml.stream.XMLOutputFactory",
+            "com.fasterxml.aalto.stax.OutputFactoryImpl"
+        )
+        System.setProperty(
+            "org.apache.poi.javax.xml.stream.XMLEventFactory",
+            "com.fasterxml.aalto.stax.EventFactoryImpl"
+        )
+    }
+
     private const val FILE_NAME = "TrackPense Finance Tracker.xlsx"
     private val formatter = DataFormatter()
 
