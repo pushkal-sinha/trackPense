@@ -60,6 +60,7 @@ object WorkbookSync {
                     var importedAccounts = 0
                     var importedAssets = 0
                     var conflicts = 0
+                    val conflictIds = mutableSetOf<String>()
 
                     // Read account rows. Row 3 is the header in the supplied workbook.
                     for (rowIndex in 3..accountSheet.lastRowNum) {
@@ -78,6 +79,7 @@ object WorkbookSync {
                         val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
                         if (changedInWorkbook && old != null && old.updatedAt > stamp) {
                             conflicts++
+                            conflictIds.add(id)
                             continue
                         }
                         if (old == null || changedInWorkbook) {
@@ -95,6 +97,8 @@ object WorkbookSync {
                                 notes = row.string(6)
                             )
                             dao.insertAccount(item)
+                            row.text(8, now)
+                            row.text(9, currentHash)
                             localAccounts[id] = item
                             importedAccounts++
                         }
@@ -147,6 +151,8 @@ object WorkbookSync {
                                 synced = true
                             )
                             dao.insertTransaction(item)
+                            row.text(15, now)
+                            row.text(16, currentHash)
                             localTransactions[id] = item
                             importedTransactions++
                         }
@@ -185,6 +191,8 @@ object WorkbookSync {
                                 source = "workbook", synced = true
                             )
                             dao.insertTransaction(item)
+                            row.text(8, now)
+                            row.text(9, hash(values))
                             localTransactions[id] = item
                             importedTransactions++
                         }
@@ -221,6 +229,8 @@ object WorkbookSync {
                                 createdAt = old?.createdAt ?: now, updatedAt = now
                             )
                             dao.insertAsset(item)
+                            row.text(9, now)
+                            row.text(10, hash(values))
                             localAssets[id] = item
                             importedAssets++
                         }
@@ -229,9 +239,9 @@ object WorkbookSync {
                     // Re-read after imports, then upsert workbook rows without disturbing report sheets.
                     val accounts = dao.allAccounts()
                     val transactions = dao.allTransactions()
-                    writeAccounts(accountSheet, accounts)
-                    writeTransactions(transactionSheet, transactions.filter { it.transactionType != "transfer" })
-                    writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" })
+                    writeAccounts(accountSheet, accounts, conflictIds)
+                    writeTransactions(transactionSheet, transactions.filter { it.transactionType != "transfer" }, conflictIds)
+                    writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes"))
                     ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
@@ -244,7 +254,7 @@ object WorkbookSync {
                     // A separate Assets tab is added without changing the existing report tabs.
                     val assetsSheet = book.getSheet("Assets") ?: book.createSheet("Assets")
                     ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
-                    writeAssets(assetsSheet, dao.allAssets())
+                    writeAssets(assetsSheet, dao.allAssets(), conflictIds)
 
                     if (file == null) {
                         file = folder.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
@@ -296,10 +306,10 @@ object WorkbookSync {
         }
     }
 
-    private fun writeAccounts(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AccountEntity>) {
+    private fun writeAccounts(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AccountEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
-        items.forEach { item ->
+        items.filterNot { it.accountId in conflicts }.forEach { item ->
             val row = byId[item.accountId] ?: sheet.createRow(nextRow(sheet))
             row.text(0,item.accountName); row.text(1,item.institution); row.text(2,item.accountType); row.text(3,item.currency)
             row.num(4,item.openingBalance); row.num(5,item.openingBalance); row.text(6,item.notes)
@@ -308,10 +318,10 @@ object WorkbookSync {
         }
     }
 
-    private fun writeTransactions(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+    private fun writeTransactions(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(14).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
-        items.forEach { item ->
+        items.filterNot { it.transactionId in conflicts }.forEach { item ->
             val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
             val income = if (item.transactionType == "income") item.amount else 0.0
             val expense = if (item.transactionType == "expense" || item.transactionType == "investment") item.amount else 0.0
@@ -323,7 +333,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeTransfers(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+    private fun writeTransfers(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.forEach { item ->
@@ -335,10 +345,10 @@ object WorkbookSync {
         }
     }
 
-    private fun writeAssets(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AssetEntity>) {
+    private fun writeAssets(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AssetEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(8).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
-        items.forEach { item ->
+        items.filterNot { it.assetId in conflicts }.forEach { item ->
             val row = byId[item.assetId] ?: sheet.createRow(nextRow(sheet))
             row.text(0,item.name); row.text(1,item.category); row.text(2,item.purchaseDate); row.num(3,item.purchaseValue)
             row.num(4,item.currentValue); row.text(5,item.ownership); row.text(6,item.location); row.text(7,item.notes)
