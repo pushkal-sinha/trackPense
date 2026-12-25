@@ -1,14 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#245B45"/><stop offset="1" stop-color="#36A886"/></linearGradient>
-    <linearGradient id="wallet" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6EEE7"/></linearGradient>
-  </defs>
-  <rect x="4" y="4" width="120" height="120" rx="29" fill="url(#bg)"/>
-  <path d="M25 39c0-6 5-11 11-11h51c5 0 9 3 11 8l5 11H25z" fill="#D9F3E3" opacity=".95"/>
-  <path d="M20 48c0-7 5-12 12-12h64c7 0 12 5 12 12v43c0 8-6 14-14 14H34c-8 0-14-6-14-14z" fill="url(#wallet)" stroke="#173F31" stroke-width="4"/>
-  <path d="M77 62h25c7 0 11 4 11 10v11c0 6-4 10-11 10H77c-7 0-12-5-12-12v-7c0-7 5-12 12-12z" fill="#245B45"/>
-  <circle cx="86" cy="76" r="4" fill="#F4C95D"/>
-  <path d="M38 83V73h9v10M52 83V63h9v20M66 83V54h9v29" fill="#245B45"/>
-  <path d="M38 64l17-12 12-3 10-10" fill="none" stroke="#245B45" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M67 39h10v10" fill="none" stroke="#245B45" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="128" height="128" rx="30" fill="#245B45"/>
+  <path d="M34 39h60" fill="none" stroke="#F7F8F5" stroke-width="9" stroke-linecap="round"/>
+  <path d="M64 39v53" fill="none" stroke="#F7F8F5" stroke-width="9" stroke-linecap="round"/>
+  <path d="M43 78l17-15 13 7 20-23" fill="none" stroke="#B9D7C2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M81 47h12v12" fill="none" stroke="#B9D7C2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
