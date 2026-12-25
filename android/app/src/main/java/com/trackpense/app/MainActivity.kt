@@ -1383,59 +1383,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
                         draftMinAmount = minAmount; draftMaxAmount = maxAmount
                         showFilters = true
                     }) { Icon(Icons.Default.FilterList, contentDescription = "Open filters", tint = Green) }
-                    DropdownMenu(expanded = showFilters, onDismissRequest = { showFilters = false }, modifier = Modifier.widthIn(min = 280.dp, max = 340.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text("Filter transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Type", color = Muted, style = MaterialTheme.typography.labelMedium)
-                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                items(listOf("All", "expense", "income", "investment", "transfer")) { value ->
-                                    FilterChip(selected = draftFilter.equals(value, true), onClick = { draftFilter = value }, label = { Text(value.replaceFirstChar { it.uppercase() }) })
-                                }
-                            }
-                            Box {
-                                OutlinedButton(onClick = { accountMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Account: " + draftAccountFilter, modifier = Modifier.weight(1f), maxLines = 1); Icon(Icons.Default.ArrowDropDown, null)
-                                }
-                                DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
-                                    (listOf("All") + accounts.map { it.accountName }.distinct()).forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftAccountFilter = value; accountMenu = false }) }
-                                }
-                            }
-                            Box {
-                                OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Category: " + draftCategoryFilter, modifier = Modifier.weight(1f), maxLines = 1); Icon(Icons.Default.ArrowDropDown, null)
-                                }
-                                DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                                    (listOf("All") + categories).forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftCategoryFilter = value; categoryMenu = false }) }
-                                }
-                            }
-                            Box {
-                                OutlinedButton(onClick = { periodMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Period: " + draftPeriod, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
-                                }
-                                DropdownMenu(expanded = periodMenu, onDismissRequest = { periodMenu = false }) {
-                                    listOf("All time", "This month", "Last month", "This year").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftPeriod = value; periodMenu = false }) }
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(draftMinAmount, { draftMinAmount = it }, label = { Text("Min ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                                OutlinedTextField(draftMaxAmount, { draftMaxAmount = it }, label = { Text("Max ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = {
-                                    filter = "All"; accountFilter = "All"; categoryFilter = "All"
-                                    period = "All time"; minAmount = ""; maxAmount = ""
-                                    draftFilter = "All"; draftAccountFilter = "All"; draftCategoryFilter = "All"
-                                    draftPeriod = "All time"; draftMinAmount = ""; draftMaxAmount = ""
-                                    showFilters = false
-                                }, modifier = Modifier.weight(1f)) { Text("Clear filter") }
-                                Button(onClick = {
-                                    filter = draftFilter; accountFilter = draftAccountFilter; categoryFilter = draftCategoryFilter
-                                    period = draftPeriod; minAmount = draftMinAmount; maxAmount = draftMaxAmount
-                                    showFilters = false
-                                }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Apply filter") }
-                            }
-                        }
-                    }
+
                 }
             },
             shape = RoundedCornerShape(15.dp),
@@ -1687,6 +1635,59 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
             }
         }
     }
+                    AlertDialog(onDismissRequest = { showFilters = false }, title = { Text("Filter transactions") }, text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text("Filter transactions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Type", color = Muted, style = MaterialTheme.typography.labelMedium)
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                items(listOf("All", "expense", "income", "investment", "transfer")) { value ->
+                                    FilterChip(selected = draftFilter.equals(value, true), onClick = { draftFilter = value }, label = { Text(value.replaceFirstChar { it.uppercase() }) })
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { accountMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Account: " + draftAccountFilter, modifier = Modifier.weight(1f), maxLines = 1); Icon(Icons.Default.ArrowDropDown, null)
+                                }
+                                DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
+                                    (listOf("All") + accounts.map { it.accountName }.distinct()).forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftAccountFilter = value; accountMenu = false }) }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Category: " + draftCategoryFilter, modifier = Modifier.weight(1f), maxLines = 1); Icon(Icons.Default.ArrowDropDown, null)
+                                }
+                                DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                                    (listOf("All") + categories).forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftCategoryFilter = value; categoryMenu = false }) }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { periodMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Period: " + draftPeriod, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown, null)
+                                }
+                                DropdownMenu(expanded = periodMenu, onDismissRequest = { periodMenu = false }) {
+                                    listOf("All time", "This month", "Last month", "This year").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { draftPeriod = value; periodMenu = false }) }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(draftMinAmount, { draftMinAmount = it }, label = { Text("Min ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                OutlinedTextField(draftMaxAmount, { draftMaxAmount = it }, label = { Text("Max ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = {
+                                    filter = "All"; accountFilter = "All"; categoryFilter = "All"
+                                    period = "All time"; minAmount = ""; maxAmount = ""
+                                    draftFilter = "All"; draftAccountFilter = "All"; draftCategoryFilter = "All"
+                                    draftPeriod = "All time"; draftMinAmount = ""; draftMaxAmount = ""
+                                    showFilters = false
+                                }, modifier = Modifier.weight(1f)) { Text("Clear filter") }
+                                Button(onClick = {
+                                    filter = draftFilter; accountFilter = draftAccountFilter; categoryFilter = draftCategoryFilter
+                                    period = draftPeriod; minAmount = draftMinAmount; maxAmount = draftMaxAmount
+                                    showFilters = false
+                                }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Apply filter") }
+                            }
+                        }
+                    }, confirmButton = { })
     selected?.let { item -> UpdateHoldingValueDialog(item, { selected = null }) { value, date -> onUpdate(item, value, date); selected = null } }
     deleteTarget?.let { holding ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete investment?") },
