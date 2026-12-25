@@ -133,7 +133,7 @@ private fun TrackPenseApp(
             }
         },
         floatingActionButton = {
-            if (tab != AppTab.SETTINGS) {
+            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS) {
                 FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
                     Icon(Icons.Default.Add, contentDescription = "Add transaction")
                 }
