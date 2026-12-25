@@ -615,7 +615,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 data.filter { it.transactionType == "expense" }.sumOf { it.amount })
         }
     }
-    val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third) }?.coerceAtLeast(1.0) ?: 1.0
+    val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third, kotlin.math.abs(it.second - it.third)) }?.coerceAtLeast(1.0) ?: 1.0
     val totalCategorySpend = categoryGroups.sumOf { it.second }.coerceAtLeast(1.0)
     val averageMonthlySpend = when (level) {
         "Monthly" -> periodExpenses
@@ -712,6 +712,9 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                             Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
                                 Box(Modifier.fillMaxWidth((bucketExpense / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
                             }
+                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                Box(Modifier.fillMaxWidth((kotlin.math.abs(bucketIncome - bucketExpense) / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Gold, CircleShape))
+                            }
                         }
                         Spacer(Modifier.width(7.dp))
                         Text(money.format(bucketExpense), modifier = Modifier.width(78.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.labelSmall)
@@ -720,6 +723,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     AnalyticsLegend(Green, "Income")
                     AnalyticsLegend(Red, "Expenses")
+                    AnalyticsLegend(Gold, "Net savings")
                 }
             }
         }
