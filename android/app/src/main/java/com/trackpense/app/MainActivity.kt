@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private val dao by lazy { TrackPenseDatabase.get(this).dao() }
     private lateinit var credentialLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
     private var appLockEnabled by mutableStateOf(false)
+    private var profileName by mutableStateOf("")
     private var appUnlocked by mutableStateOf(true)
     private var lockPromptLaunched = false
 
@@ -132,6 +133,7 @@ class MainActivity : ComponentActivity() {
         window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val preferences = getSharedPreferences("trackpense", MODE_PRIVATE)
         appLockEnabled = preferences.getBoolean("app_lock_enabled", false)
+        profileName = preferences.getString("profile_name", "") ?: ""
         appUnlocked = !appLockEnabled
         credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             lockPromptLaunched = false
@@ -185,7 +187,7 @@ class MainActivity : ComponentActivity() {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled) { enabled ->
+                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled) { enabled ->
                         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
                         if (enabled && !keyguard.isDeviceSecure) Toast.makeText(this@MainActivity, "Set a screen lock on your device first.", Toast.LENGTH_LONG).show()
                         else {
@@ -208,6 +210,8 @@ private fun TrackPenseApp(
     onThemeChange: (String) -> Unit,
     onDataChanged: () -> Unit,
     workbookStatus: String,
+    profileName: String,
+    onProfileNameChange: (String) -> Unit,
     onChooseFolder: () -> Unit,
     onChooseExistingWorkbook: () -> Unit,
     appLockEnabled: Boolean,
@@ -221,7 +225,8 @@ private fun TrackPenseApp(
     var showAsset by remember { mutableStateOf(false) }
     var showInvestment by remember { mutableStateOf(false) }
     var showDebt by remember { mutableStateOf(false) }
-    var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
+    var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder") && profileName.isNotBlank()) }
+    var showSetupWizard by remember { mutableStateOf(profileName.isBlank()) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
@@ -287,7 +292,7 @@ private fun TrackPenseApp(
                         if (tabletSidebarExpanded) {
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("TrackPense", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Text(if (profileName.isBlank()) "TrackPense" else profileName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                 Text("Your workspace", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
                         }
@@ -353,7 +358,7 @@ private fun TrackPenseApp(
                 ) {
                     Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
                         when (tab) {
-                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts,
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, profileName,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
@@ -383,7 +388,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName)
                         }
                     }
                 }
@@ -464,6 +469,21 @@ private fun TrackPenseApp(
             },
             confirmButton = {},
             containerColor = MaterialTheme.colorScheme.surface
+        )
+    }
+
+    if (showSetupWizard) {
+        SetupWizard(
+            initialName = profileName,
+            dao = dao,
+            onNameSaved = onProfileNameChange,
+            onAppLockChange = onAppLockChange,
+            onComplete = {
+                showSetupWizard = false
+                if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true
+                onDataChanged()
+                scope.launch { refreshAccounts() }
+            }
         )
     }
 
@@ -567,7 +587,7 @@ private fun PageHeader(title: String, subtitle: String, action: (@Composable () 
 @Composable
 private fun HomeScreen(
     modifier: Modifier, income: Double, expenses: Double, investments: Double, net: Double,
-    transactions: List<TransactionEntity>, accounts: List<AccountEntity>, onAdd: () -> Unit, syncMessage: String,
+    transactions: List<TransactionEntity>, accounts: List<AccountEntity>, profileName: String, onAdd: () -> Unit, syncMessage: String,
     onSync: () -> Unit, syncing: Boolean,
     onDeleteTransaction: (TransactionEntity) -> Unit,
     onUpdateTransaction: (TransactionEntity) -> Unit
@@ -587,7 +607,7 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            PageHeader("Good day", "Here is your financial overview") {
+            PageHeader(if (profileName.isBlank()) "Good day" else "Good day, $profileName", "Here is your financial overview") {
                 IconButton(onClick = onSync, enabled = !syncing) {
                     if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = Green)
@@ -1332,7 +1352,7 @@ private fun InsightLine(label: String, value: String) {
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit) {
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit, profileName: String) {
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
@@ -1340,6 +1360,15 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
     ) {
         item {
             PageHeader("Settings", "Personalise and manage your finance tracker")
+        }
+        item {
+            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Person, null, tint = Green)
+                    Spacer(Modifier.width(12.dp))
+                    Column { Text("Profile", fontWeight = FontWeight.SemiBold); Text(profileName.ifBlank { "Name not set" }, color = Muted, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
         }
         item {
             Text("PREFERENCES", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -1462,8 +1491,8 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("TrackPense", fontWeight = FontWeight.SemiBold)
-                            Text("Your money, in balance.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(if (profileName.isBlank()) "TrackPense" else profileName, fontWeight = FontWeight.SemiBold)
+                            Text("Your TrackPense profile", color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Spacer(Modifier.height(5.dp))
@@ -1483,6 +1512,138 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
         }
         item { Spacer(Modifier.height(8.dp)) }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SetupWizard(
+    initialName: String,
+    dao: TrackPenseDao,
+    onNameSaved: (String) -> Unit,
+    onAppLockChange: (Boolean) -> Unit,
+    onComplete: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var step by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf(initialName) }
+    var accountName by remember { mutableStateOf("") }
+    var bank by remember { mutableStateOf("") }
+    var opening by remember { mutableStateOf("") }
+    var investmentName by remember { mutableStateOf("") }
+    var investmentCategory by remember { mutableStateOf("Mutual Fund") }
+    var invested by remember { mutableStateOf("") }
+    var current by remember { mutableStateOf("") }
+    var debtName by remember { mutableStateOf("") }
+    var debtDirection by remember { mutableStateOf("I owe") }
+    var debtPerson by remember { mutableStateOf("") }
+    var debtAmount by remember { mutableStateOf("") }
+    var enableLock by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val titles = listOf("Your profile", "Bank accounts", "Investments", "Debts", "Security")
+    AlertDialog(
+        onDismissRequest = {},
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Let's set up TrackPense")
+                Text("Step ${step + 1} of 5 · ${titles[step]}", color = Muted, style = MaterialTheme.typography.labelMedium)
+                LinearProgressIndicator(progress = { (step + 1) / 5f }, modifier = Modifier.fillMaxWidth(), color = Green)
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (step) {
+                    0 -> {
+                        Text("What should we call you? This name will appear in the app and be saved in your workbook.")
+                        OutlinedTextField(name, { name = it; message = "" }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (message.isNotBlank()) Text(message, color = Red, style = MaterialTheme.typography.bodySmall)
+                    }
+                    1 -> {
+                        Text("Add your accounts and opening balances. You can add more later.")
+                        OutlinedTextField(accountName, { accountName = it }, label = { Text("Account name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(bank, { bank = it }, label = { Text("Bank / institution (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(opening, { opening = it }, label = { Text("Opening balance (₹)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            val amount = opening.toDoubleOrNull() ?: 0.0
+                            if (accountName.isNotBlank()) scope.launch {
+                                val stamp = LocalDateTime.now().toString()
+                                dao.insertAccount(AccountEntity(accountId = UUID.randomUUID().toString(), accountName = accountName.trim(), institution = bank.trim(), accountType = "bank", openingBalance = amount, createdAt = stamp, updatedAt = stamp))
+                                accountName = ""; bank = ""; opening = ""; message = "Account added."
+                            } else message = "Enter an account name."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
+                        if (message.isNotBlank()) Text(message, color = Green, style = MaterialTheme.typography.bodySmall)
+                    }
+                    2 -> {
+                        Text("Add investments you already hold. You can skip this if you want to start later.")
+                        OutlinedTextField(investmentName, { investmentName = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(investmentCategory, { investmentCategory = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(invested, { invested = it }, label = { Text("Amount invested (₹)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(current, { current = it }, label = { Text("Current value (₹)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            val principal = invested.toDoubleOrNull()
+                            val value = current.toDoubleOrNull() ?: principal
+                            if (investmentName.isNotBlank() && principal != null && value != null) scope.launch {
+                                val stamp = LocalDateTime.now().toString()
+                                val holding = InvestmentEntity(name = investmentName.trim(), category = investmentCategory.ifBlank { "Other" }, initialInvestedAmount = principal, currentValue = value, createdAt = stamp, updatedAt = stamp)
+                                dao.insertInvestment(holding)
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = value, createdAt = stamp))
+                                investmentName = ""; invested = ""; current = ""; message = "Investment added."
+                            } else message = "Enter a name and valid invested/current values."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Add investment") }
+                        if (message.isNotBlank()) Text(message, color = Green, style = MaterialTheme.typography.bodySmall)
+                    }
+                    3 -> {
+                        Text("Add loans or money owed to you.")
+                        OutlinedTextField(debtName, { debtName = it }, label = { Text("Debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Text("Direction", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = debtDirection == "I owe", onClick = { debtDirection = "I owe" }, label = { Text("I owe") })
+                            FilterChip(selected = debtDirection == "Owed to me", onClick = { debtDirection = "Owed to me" }, label = { Text("Owed to me") })
+                        }
+                        OutlinedTextField(debtPerson, { debtPerson = it }, label = { Text("Person / institution (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(debtAmount, { debtAmount = it }, label = { Text("Outstanding amount (₹)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            val amount = debtAmount.toDoubleOrNull()
+                            if (debtName.isNotBlank() && amount != null && amount >= 0) scope.launch {
+                                val stamp = LocalDateTime.now().toString()
+                                val debt = DebtEntity(title = debtName.trim(), direction = debtDirection, personOrInstitution = debtPerson.trim(), originalAmount = amount, outstandingAmount = amount, startDate = LocalDate.now().toString(), createdAt = stamp, updatedAt = stamp)
+                                dao.insertDebt(debt)
+                                dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = amount, createdAt = stamp))
+                                debtName = ""; debtPerson = ""; debtAmount = ""; message = "Debt added."
+                            } else message = "Enter a debt name and valid amount."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Add debt") }
+                        if (message.isNotBlank()) Text(message, color = Green, style = MaterialTheme.typography.bodySmall)
+                    }
+                    4 -> {
+                        Text("Optional: protect TrackPense with your phone's screen lock PIN, pattern or biometrics.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Enable app lock", fontWeight = FontWeight.SemiBold)
+                                Text("Uses your Android device security", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(checked = enableLock, onCheckedChange = { enableLock = it })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (step > 0) TextButton(onClick = { step--; message = "" }) { Text("Back") }
+                Button(onClick = {
+                    if (step == 0) {
+                        if (name.isBlank()) message = "Your name is required."
+                        else { onNameSaved(name.trim()); step++; message = "" }
+                    } else if (step < 4) { step++; message = "" }
+                    else { onAppLockChange(enableLock); onComplete() }
+                }) { Text(if (step == 4) "Finish" else "Continue") }
+            }
+        },
+        dismissButton = {
+            if (step in 1..3) TextButton(onClick = { step++; message = "" }) { Text("Skip") }
+            else if (step == 4) TextButton(onClick = { enableLock = false; onAppLockChange(false); onComplete() }) { Text("Skip") }
+        },
+        shape = RoundedCornerShape(24.dp)
+    )
 }
 
 @Composable
