@@ -1,0 +1,1625 @@
+package com.trackpense.app
+
+import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.app.KeyguardManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val Green = Color(0xFF245B45)
+private val GreenDeep = Color(0xFF173F31)
+private val Sage = Color(0xFFE6EEE7)
+private val Cream = Color(0xFFF6F7F2)
+private val Ink = Color(0xFF202923)
+private val Muted = Color(0xFF778078)
+private val Red = Color(0xFFB96550)
+private val Gold = Color(0xFFB28A43)
+
+private enum class AppTab(val label: String) {
+    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
+}
+
+private fun tabIcon(item: AppTab) = when (item) {
+    AppTab.HOME -> Icons.Default.Home
+    AppTab.ACTIVITY -> Icons.Default.ReceiptLong
+    AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
+    AppTab.ASSETS -> Icons.Default.Inventory2
+    AppTab.INVESTMENTS -> Icons.Default.TrendingUp
+    AppTab.DEBTS -> Icons.Default.CreditCard
+    AppTab.INSIGHTS -> Icons.Default.BarChart
+    AppTab.SETTINGS -> Icons.Default.Settings
+}
+
+class MainActivity : ComponentActivity() {
+    private var workbookFolderUri: Uri? = null
+    private var workbookFileUri: Uri? = null
+    private var workbookStatus by mutableStateOf("Choose a folder to create your Excel workbook.")
+    private var workbookSyncing = false
+    private var workbookSyncRequestedAgain = false
+    private val dao by lazy { TrackPenseDatabase.get(this).dao() }
+    private lateinit var credentialLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
+    private var appLockEnabled by mutableStateOf(false)
+    private var appUnlocked by mutableStateOf(true)
+    private var lockPromptLaunched = false
+
+    private fun requestDeviceUnlock() {
+        val manager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        val prompt = manager.createConfirmDeviceCredentialIntent("Unlock TrackPense", "Verify your device to access financial data")
+        if (prompt != null && !lockPromptLaunched) { lockPromptLaunched = true; credentialLauncher.launch(prompt) }
+    }
+
+    private fun queueWorkbookSync() {
+        val folder = workbookFolderUri
+        val selectedFile = workbookFileUri
+        if (folder == null && selectedFile == null) {
+            workbookStatus = "Choose or connect an Excel workbook in Settings."
+            return
+        }
+        if (workbookSyncing) {
+            workbookSyncRequestedAgain = true
+            return
+        }
+        lifecycleScope.launch {
+            workbookSyncing = true
+            try {
+                do {
+                    workbookSyncRequestedAgain = false
+                    val activeFolder = workbookFolderUri
+                    val activeFile = workbookFileUri
+                    if (activeFolder == null && activeFile == null) break
+                    workbookStatus = "Importing and syncing Excel workbook…"
+                    val result = if (activeFile != null) WorkbookSync.sync(this@MainActivity, activeFile, dao, isFile = true)
+                        else WorkbookSync.sync(this@MainActivity, activeFolder!!, dao)
+                    workbookStatus = result.fold(
+                        onSuccess = { it.message },
+                        onFailure = { "Workbook sync failed: ${it.message ?: "Check workbook access."}" }
+                    )
+                    if (result.isSuccess && dao.allAccounts().isEmpty()) {
+                        val now = LocalDateTime.now().toString()
+                        dao.insertAccount(AccountEntity(createdAt = now, updatedAt = now))
+                    }
+                } while (workbookSyncRequestedAgain)
+            } finally {
+                workbookSyncing = false
+            }
+        }
+    }
+
+    override fun onPause() {
+        if (appLockEnabled) appUnlocked = false
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (appLockEnabled && !appUnlocked) requestDeviceUnlock()
+        if (workbookFolderUri != null || workbookFileUri != null) queueWorkbookSync()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        val preferences = getSharedPreferences("trackpense", MODE_PRIVATE)
+        appLockEnabled = preferences.getBoolean("app_lock_enabled", false)
+        appUnlocked = !appLockEnabled
+        credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            lockPromptLaunched = false
+            appUnlocked = result.resultCode == RESULT_OK
+        }
+        workbookFolderUri = getSharedPreferences("trackpense", MODE_PRIVATE)
+            .getString("workbook_folder_uri", null)?.let(Uri::parse)
+        workbookFileUri = preferences.getString("workbook_file_uri", null)?.let(Uri::parse)
+        if (workbookFolderUri != null || workbookFileUri != null) {
+            workbookStatus = "Workbook connected. Checking for updates…"
+        }
+        val existingWorkbookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                workbookFileUri = uri
+                workbookFolderUri = null
+                preferences.edit().remove("workbook_folder_uri").putString("workbook_file_uri", uri.toString()).apply()
+                workbookStatus = "Existing workbook selected. Importing your data…"
+                queueWorkbookSync()
+            }
+        }
+        val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                workbookFolderUri = uri
+                workbookFileUri = null
+                getSharedPreferences("trackpense", MODE_PRIVATE).edit()
+                    .remove("workbook_file_uri").putString("workbook_folder_uri", uri.toString()).apply()
+                workbookStatus = "Folder selected. Preparing workbook…"
+                queueWorkbookSync()
+            }
+        }
+         setContent {
+            var themeMode by remember { mutableStateOf("System") }
+            val dark = when (themeMode) {
+                "Dark" -> true
+                "Light" -> false
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            val colors = if (dark) darkColorScheme(
+                primary = Color(0xFF8DB9A0), secondary = Color(0xFFA7C5B1),
+                background = Color(0xFF101713), surface = Color(0xFF19231D),
+                onSurface = Color(0xFFE7EEE9), onBackground = Color(0xFFE7EEE9)
+            ) else lightColorScheme(
+                primary = Green, onPrimary = Color.White, secondary = Color(0xFF789783),
+                background = Cream, surface = Color.White, onSurface = Ink
+            )
+            MaterialTheme(colorScheme = colors) {
+                if (appLockEnabled && !appUnlocked) {
+                    LockScreen(onUnlock = { requestDeviceUnlock() })
+                } else {
+                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled) { enabled ->
+                        val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+                        if (enabled && !keyguard.isDeviceSecure) Toast.makeText(this@MainActivity, "Set a screen lock on your device first.", Toast.LENGTH_LONG).show()
+                        else {
+                            appLockEnabled = enabled; appUnlocked = !enabled
+                            preferences.edit().putBoolean("app_lock_enabled", enabled).apply()
+                            if (enabled) requestDeviceUnlock()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrackPenseApp(
+    dao: TrackPenseDao,
+    themeMode: String,
+    onThemeChange: (String) -> Unit,
+    onDataChanged: () -> Unit,
+    workbookStatus: String,
+    onChooseFolder: () -> Unit,
+    onChooseExistingWorkbook: () -> Unit,
+    appLockEnabled: Boolean,
+    onAppLockChange: (Boolean) -> Unit
+) {
+    var tab by remember { mutableStateOf(AppTab.HOME) }
+    var showNavigationMenu by remember { mutableStateOf(false) }
+    var tabletSidebarExpanded by remember { mutableStateOf(true) }
+    var showEntry by remember { mutableStateOf(false) }
+    var showAccount by remember { mutableStateOf(false) }
+    var showAsset by remember { mutableStateOf(false) }
+    var showInvestment by remember { mutableStateOf(false) }
+    var showDebt by remember { mutableStateOf(false) }
+    var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
+    val scope = rememberCoroutineScope()
+    val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
+    val assets by dao.observeAssets().collectAsState(initial = emptyList())
+    val investmentHoldings by dao.observeInvestments().collectAsState(initial = emptyList())
+    val debts by dao.observeDebts().collectAsState(initial = emptyList())
+    val investmentValuations by dao.observeInvestmentValuations().collectAsState(initial = emptyList())
+    val debtValuations by dao.observeDebtValuations().collectAsState(initial = emptyList())
+    var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
+
+    suspend fun refreshAccounts() { accounts = dao.allAccounts() }
+    LaunchedEffect(Unit) { refreshAccounts() }
+
+    val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
+    val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
+    val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
+    val net = income - expenses - investments
+    val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            if (!tabletLayout) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                    windowInsets = WindowInsets.navigationBars
+                ) {
+                    NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
+                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
+                    NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") })
+                }
+            }
+        },
+        floatingActionButton = {
+            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS) {
+                FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
+                    Icon(Icons.Default.Add, contentDescription = "Add transaction")
+                }
+            }
+        }
+    ) { padding ->
+        Row(Modifier.fillMaxSize().padding(padding)) {
+            if (tabletLayout) {
+                Column(
+                    Modifier.width(if (tabletSidebarExpanded) 252.dp else 76.dp).fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = if (tabletSidebarExpanded) 14.dp else 8.dp, vertical = 20.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = if (tabletSidebarExpanded) Alignment.Start else Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (tabletSidebarExpanded) Arrangement.Start else Arrangement.Center
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).background(Sage, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Green)
+                        }
+                        if (tabletSidebarExpanded) {
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("TrackPense", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Text("Your workspace", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = { tabletSidebarExpanded = !tabletSidebarExpanded },
+                        modifier = Modifier.align(if (tabletSidebarExpanded) Alignment.End else Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            if (tabletSidebarExpanded) Icons.Default.MenuOpen else Icons.Default.Menu,
+                            contentDescription = if (tabletSidebarExpanded) "Collapse sidebar" else "Expand sidebar",
+                            tint = Muted
+                        )
+                    }
+                    if (tabletSidebarExpanded) {
+                        Text(
+                            "SECTIONS",
+                            modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
+                            color = Muted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    AppTab.values().forEach { item ->
+                        val selected = tab == item
+                        Surface(
+                            onClick = { tab = item },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (selected) Sage else Color.Transparent
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = if (tabletSidebarExpanded) 13.dp else 0.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = if (tabletSidebarExpanded) Arrangement.Start else Arrangement.Center
+                            ) {
+                                Icon(
+                                    tabIcon(item),
+                                    contentDescription = item.label,
+                                    tint = if (selected) Green else Muted,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (tabletSidebarExpanded) {
+                                    Spacer(Modifier.width(13.dp))
+                                    Text(
+                                        item.label,
+                                        modifier = Modifier.weight(1f),
+                                        color = if (selected) Green else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    if (selected) {
+                                        Box(Modifier.size(6.dp).background(Green, CircleShape))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
+                        when (tab) {
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
+                                onAdd = { showEntry = true }, syncMessage = workbookStatus,
+                                onSync = onDataChanged, syncing = false)
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
+                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
+                            } }
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateDebtBalance(debt.debtId, amount, amount <= 0.0, stamp)
+                                dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)); onDataChanged()
+                            } }) { debt, payment ->
+                                scope.launch {
+                                    val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
+                                    val stamp = LocalDateTime.now().toString()
+                                    dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
+                                    dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = remaining, createdAt = stamp))
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    onDataChanged()
+                                }
+                            }
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
+                        }
+                    }
+                }
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
+                        when (tab) {
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
+                                onAdd = { showEntry = true }, syncMessage = workbookStatus,
+                                onSync = onDataChanged, syncing = false)
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
+                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
+                            } }
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateDebtBalance(debt.debtId, amount, amount <= 0.0, stamp)
+                                dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)); onDataChanged()
+                            } }) { debt, payment ->
+                                scope.launch {
+                                    val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
+                                    val stamp = LocalDateTime.now().toString()
+                                    dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
+                                    dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = remaining, createdAt = stamp))
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    onDataChanged()
+                                }
+                            }
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNavigationMenu && !tabletLayout) {
+        AlertDialog(
+            onDismissRequest = { showNavigationMenu = false },
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Your workspace", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Choose a section", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    AppTab.values().forEach { item ->
+                        val selected = tab == item
+                        Surface(
+                            onClick = { tab = item; showNavigationMenu = false },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
+                                }
+                                Spacer(Modifier.width(13.dp))
+                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
+                                else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    }
+
+    if (showWorkbookSetup) {
+        AlertDialog(
+            onDismissRequest = { showWorkbookSetup = false },
+            title = { Text("Set up your Excel workbook") },
+            text = { Text("Create a fresh workbook, or connect an existing TrackPense workbook to restore your accounts and financial history when changing phones.") },
+            confirmButton = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showWorkbookSetup = false; onChooseFolder() }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
+                    OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth()) { Text("Use an existing workbook") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { showWorkbookSetup = false }) { Text("Later") } }
+        )
+    }
+
+    if (showEntry) {
+        TransactionDialog(accounts, onDismiss = { showEntry = false }) { type, amount, category, account, target, note, date ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertTransaction(
+                    TransactionEntity(
+                        transactionDate = date,
+                        transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                        createdAt = stamp, updatedAt = stamp, transactionType = type,
+                        amount = amount, accountName = account, category = category,
+                        merchantOrPayee = category, notes = if (type == "transfer") "To: $target · $note" else note
+                    )
+                )
+                showEntry = false
+                onDataChanged()
+                refreshAccounts()
+            }
+        }
+    }
+
+    if (showInvestment) {
+        AddInvestmentDialog(onDismiss = { showInvestment = false }) { name, category, initial, current ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                val holding = InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, createdAt = stamp, updatedAt = stamp)
+                dao.insertInvestment(holding)
+                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = current, createdAt = stamp))
+                showInvestment = false
+                onDataChanged()
+            }
+        }
+    }
+    if (showDebt) {
+        AddDebtDialog(onDismiss = { showDebt = false }) { title, direction, person, amount, start, due, rate, notes ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                val debt = DebtEntity(title = title, direction = direction, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp)
+                dao.insertDebt(debt)
+                dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = start, outstandingAmount = amount, createdAt = stamp))
+                showDebt = false
+                onDataChanged()
+            }
+        }
+    }
+    if (showAsset) {
+        AssetDialog(onDismiss = { showAsset = false }) { name, category, purchaseDate, purchaseValue, currentValue, ownership, location, notes ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertAsset(AssetEntity(name = name, category = category, purchaseDate = purchaseDate, purchaseValue = purchaseValue, currentValue = currentValue, ownership = ownership, location = location, notes = notes, createdAt = stamp, updatedAt = stamp))
+                showAsset = false
+                onDataChanged()
+            }
+        }
+    }
+    if (showAccount) {
+        AccountDialog(onDismiss = { showAccount = false }) { name, bank, opening ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertAccount(AccountEntity(
+                    accountId = java.util.UUID.randomUUID().toString(),
+                    accountName = name, institution = bank, accountType = "bank",
+                    openingBalance = opening, createdAt = stamp, updatedAt = stamp
+                ))
+                refreshAccounts()
+                showAccount = false
+                onDataChanged()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageHeader(title: String, subtitle: String, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
+        }
+        action?.invoke()
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    modifier: Modifier, income: Double, expenses: Double, investments: Double, net: Double,
+    transactions: List<TransactionEntity>, onAdd: () -> Unit, syncMessage: String,
+    onSync: () -> Unit, syncing: Boolean
+) {
+    val money = moneyFormat()
+    var expenseVisible by remember { mutableStateOf(true) }
+    val currentMonthKey = LocalDate.now().toString().take(7)
+    val currentMonthExpenses = transactions.filter {
+        it.transactionType == "expense" && it.transactionDate.startsWith(currentMonthKey)
+    }.sumOf { it.amount }
+    val currentMonthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        item {
+            PageHeader("Good day", "Here is your financial overview") {
+                IconButton(onClick = onSync, enabled = !syncing) {
+                    if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = Green)
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).background(Color.White.copy(alpha = .12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.ReceiptLong, null, tint = Color.White)
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("THIS MONTH'S EXPENSES", color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text(currentMonthLabel, color = Color.White.copy(alpha = .58f), style = MaterialTheme.typography.labelSmall)
+                        }
+                        IconButton(onClick = { expenseVisible = !expenseVisible }) {
+                            Icon(if (expenseVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = if (expenseVisible) "Hide total expenses" else "Show total expenses",
+                                tint = Color.White.copy(alpha = .88f))
+                        }
+                    }
+                    Text(if (expenseVisible) money.format(currentMonthExpenses) else "₹ ••••••",
+                        color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.ArrowUpward, null, tint = Color(0xFFFFC2AE), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Money spent", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("Investments", money.format(investments), Icons.Default.TrendingUp, Gold, Modifier.weight(1f))
+                MetricCard("Transactions", transactions.size.toString(), Icons.Default.ReceiptLong, Green, Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Recent activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Your latest transactions", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = onAdd) { Text("Add new") }
+            }
+        }
+        if (transactions.isEmpty()) {
+            item { EmptyState("No transactions yet", "Tap the + button to record your first transaction.") }
+        } else {
+            items(transactions.take(5), key = { it.transactionId }) { TransactionRow(it) }
+        }
+        if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, modifier: Modifier = Modifier) {
+    Card(modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(34.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+            }
+            Text(title, color = Muted, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, onDelete: (TransactionEntity) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("All") }
+    var deleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
+    val filtered = transactions.filter {
+        (filter == "All" || it.transactionType.equals(filter, true)) &&
+            (it.category.contains(query, true) || it.notes.contains(query, true) || it.accountName.contains(query, true))
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp)
+            .padding(top = 18.dp)
+    ) {
+        PageHeader("Transactions", "Your complete money timeline")
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search transactions") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            shape = RoundedCornerShape(15.dp),
+            singleLine = true
+        )
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            contentPadding = PaddingValues(end = 2.dp)
+        ) {
+            items(listOf("All", "expense", "income", "investment", "transfer")) { type ->
+                FilterChip(
+                    selected = filter.equals(type, true),
+                    onClick = { filter = type },
+                    label = { Text(type.replaceFirstChar { c -> c.uppercase() }) }
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                EmptyState(
+                    "No matching transactions",
+                    "Try another search or add a transaction."
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
+            ) {
+                items(filtered, key = { it.transactionId }) { transaction ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { TransactionRow(transaction) }
+                        IconButton(onClick = { deleteTarget = transaction }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete transaction", tint = Red) }
+                    }
+                }
+            }
+        }
+    }
+    deleteTarget?.let { transaction ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete transaction?") },
+            text = { Text("This permanently removes the transaction from your records. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { onDelete(transaction); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun TransactionRow(t: TransactionEntity) {
+    val expense = t.transactionType == "expense"
+    val sign = when (t.transactionType) { "income" -> "+"; "expense" -> "−"; else -> "" }
+    val tint = when (t.transactionType) { "income" -> Green; "expense" -> Red; "investment" -> Gold; else -> Muted }
+    val icon = when (t.transactionType) {
+        "income" -> Icons.Default.ArrowDownward
+        "expense" -> Icons.Default.ArrowUpward
+        "investment" -> Icons.Default.TrendingUp
+        else -> Icons.Default.SwapHoriz
+    }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tint)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(t.category, fontWeight = FontWeight.SemiBold)
+                Text("${t.transactionDate} · ${t.accountName}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (t.notes.isNotBlank()) Text(t.notes, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(sign + moneyFormat().format(t.amount), color = tint, fontWeight = FontWeight.Bold)
+                Text(t.transactionType.replaceFirstChar { c -> c.uppercase() }, color = Muted, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onAdd: () -> Unit, onDelete: (AccountEntity) -> Unit) {
+    val money = moneyFormat()
+    var deleteTarget by remember { mutableStateOf<AccountEntity?>(null) }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            PageHeader("Accounts", "Keep track of all your bank balances") {
+                FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add account") }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Text("TOTAL ACCOUNT BALANCE", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
+                    val total = accounts.sumOf { account ->
+                        account.openingBalance + transactions.filter { it.accountName == account.accountName }.sumOf {
+                            when (it.transactionType) { "income" -> it.amount; "expense", "investment" -> -it.amount; else -> 0.0 }
+                        }
+                    }
+                    Text(money.format(total), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (accounts.isEmpty()) item { EmptyState("No accounts added", "Add your bank or cash accounts to see balances.") }
+        items(accounts, key = { it.accountId }) { account ->
+            val movement = transactions.filter { it.accountName == account.accountName }.sumOf {
+                when (it.transactionType) { "income" -> it.amount; "expense", "investment" -> -it.amount; else -> 0.0 }
+            }
+            Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.AccountBalance, null, tint = Green)
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(account.accountName, fontWeight = FontWeight.SemiBold)
+                        Text(account.institution.ifBlank { account.accountType.replaceFirstChar { c -> c.uppercase() } }, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(money.format(account.openingBalance + movement), fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { deleteTarget = account }, modifier = Modifier.size(34.dp)) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete account", tint = Red, modifier = Modifier.size(19.dp)) }
+                    }
+                }
+            }
+        }
+        item { Text("Deleting an account keeps its past transactions in your history.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+    deleteTarget?.let { account ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete account?") },
+            text = { Text("Remove this account? Past transactions will remain in your history.") },
+            confirmButton = { TextButton(onClick = { onDelete(account); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, onAdd: () -> Unit, onDelete: (InvestmentEntity) -> Unit, onUpdate: (InvestmentEntity, Double, String) -> Unit) {
+    var selected by remember { mutableStateOf<InvestmentEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<InvestmentEntity?>(null) }
+    val invested = holdings.sumOf { it.initialInvestedAmount }
+    val current = holdings.sumOf { it.currentValue }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { PageHeader("Investments", "Track invested amount and current value") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add investment") } } }
+        item { MetricCard("Current portfolio value", moneyFormat().format(current), Icons.Default.TrendingUp, Green, Modifier.fillMaxWidth()) }
+        item { MetricCard("Total invested", moneyFormat().format(invested), Icons.Default.AccountBalance, Gold, Modifier.fillMaxWidth()) }
+        item { MetricCard("Profit / loss", moneyFormat().format(current - invested), Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
+        if (holdings.isEmpty()) item { EmptyState("No investments yet", "Add each holding and enter the amount already invested before starting TrackPense.") }
+        items(holdings, key = { it.investmentId }) { holding ->
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(holding.name, fontWeight = FontWeight.SemiBold)
+                    Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("Invested: " + moneyFormat().format(holding.initialInvestedAmount))
+                    Text("Current: " + moneyFormat().format(holding.currentValue))
+                    Text("As on: " + (valuations.filter { it.investmentId == holding.investmentId }.maxByOrNull { it.asOnDate }?.asOnDate ?: holding.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("P/L: " + moneyFormat().format(holding.currentValue - holding.initialInvestedAmount), color = if (holding.currentValue >= holding.initialInvestedAmount) Green else Red)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { selected = holding }) { Text("Update current value") }
+                        IconButton(onClick = { deleteTarget = holding }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete investment", tint = Red) }
+                    }
+                }
+            }
+        }
+    }
+    selected?.let { item -> UpdateHoldingValueDialog(item, { selected = null }) { value, date -> onUpdate(item, value, date); selected = null } }
+    deleteTarget?.let { holding ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete investment?") },
+            text = { Text("Permanently remove this investment and its valuation?") },
+            confirmButton = { TextButton(onClick = { onDelete(holding); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Double) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Mutual Fund") }
+    var initial by remember { mutableStateOf("0") }
+    var current by remember { mutableStateOf("0") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add investment") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Investment / fund name") }, singleLine = true)
+            OutlinedTextField(category, { category = it }, label = { Text("Type (e.g. Mutual Fund, Stocks, FD)") }, singleLine = true)
+            OutlinedTextField(initial, { initial = it }, label = { Text("Already invested (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(current, { current = it }, label = { Text("Current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        }
+    }, confirmButton = { Button(onClick = { val a = initial.toDoubleOrNull(); val b = current.toDoubleOrNull(); if (name.isNotBlank() && category.isNotBlank() && a != null && b != null && a >= 0 && b >= 0) onSave(name.trim(), category.trim(), a, b) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
+    var value by remember(holding.investmentId) { mutableStateOf(holding.currentValue.toString()) }
+    var date by remember(holding.investmentId) { mutableStateOf(LocalDate.now().toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true); OutlinedTextField(date, { date = it }, label = { Text("As on date (YYYY-MM-DD)") }, singleLine = true) } }, confirmButton = { Button(onClick = { val amount = value.toDoubleOrNull(); if (amount != null && amount >= 0 && runCatching { LocalDate.parse(date) }.isSuccess) onSave(amount, date) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+@Composable
+private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations: List<DebtValuationEntity>, onAdd: () -> Unit, onDelete: (DebtEntity) -> Unit, onUpdate: (DebtEntity, Double, String) -> Unit, onRepay: (DebtEntity, Double) -> Unit) {
+    var selected by remember { mutableStateOf<DebtEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<DebtEntity?>(null) }
+    var updateTarget by remember { mutableStateOf<DebtEntity?>(null) }
+    val owe = debts.filter { it.direction == "I owe" }.sumOf { it.outstandingAmount }
+    val owed = debts.filter { it.direction == "Owed to me" }.sumOf { it.outstandingAmount }
+    val money = moneyFormat()
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item { PageHeader("Debts", "Track money you owe and money owed to you") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add debt") } } }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { MetricCard("You owe", money.format(owe), Icons.Default.ArrowUpward, Red, Modifier.weight(1f)); MetricCard("Owed to you", money.format(owed), Icons.Default.ArrowDownward, Green, Modifier.weight(1f)) } }
+        item { MetricCard("Net position", money.format(owed - owe), Icons.Default.AccountBalance, if (owed >= owe) Green else Red, Modifier.fillMaxWidth()) }
+        if (debts.isEmpty()) item { EmptyState("No debts recorded", "Add a loan, borrowed amount, money lent to someone, or an amount due to you.") }
+        items(debts, key = { it.debtId }) { debt ->
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(debt.title, fontWeight = FontWeight.SemiBold); Text(debt.direction + if (debt.personOrInstitution.isNotBlank()) " · " + debt.personOrInstitution else "", color = Muted, style = MaterialTheme.typography.bodySmall) }; Text(money.format(debt.outstandingAmount), fontWeight = FontWeight.Bold) }
+                    Text("Original: " + money.format(debt.originalAmount) + if (debt.dueDate.isNotBlank()) " · Due " + debt.dueDate else "", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("As on: " + (valuations.filter { it.debtId == debt.debtId }.maxByOrNull { it.asOnDate }?.asOnDate ?: debt.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    if (debt.interestRate > 0) Text("Interest: " + debt.interestRate + "%", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    if (debt.notes.isNotBlank()) Text(debt.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { selected = debt }) { Text(if (debt.direction == "I owe") "Record repayment" else "Record received") }
+                        TextButton(onClick = { updateTarget = debt }) { Text("Update balance") }
+                        IconButton(onClick = { deleteTarget = debt }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete debt", tint = Red) }
+                    }
+                }
+            }
+        }
+    }
+    updateTarget?.let { debt -> DebtBalanceDialog(debt, onDismiss = { updateTarget = null }) { amount, date -> onUpdate(debt, amount, date); updateTarget = null } }
+    selected?.let { debt -> DebtPaymentDialog(debt, onDismiss = { selected = null }) { amount -> onRepay(debt, amount); selected = null } }
+    deleteTarget?.let { debt ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete debt?") },
+            text = { Text("Remove this debt? Any repayment transactions already recorded will remain in transaction history.") },
+            confirmButton = { TextButton(onClick = { onDelete(debt); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String, Double, String, String, Double, String) -> Unit) {
+    var title by remember { mutableStateOf("") }; var direction by remember { mutableStateOf("I owe") }; var person by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }; var start by remember { mutableStateOf(LocalDate.now().toString()) }; var due by remember { mutableStateOf("") }
+    var rate by remember { mutableStateOf("0") }; var notes by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add debt") }, text = {
+        Column(Modifier.heightIn(max = 540.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("I owe", "Owed to me").forEach { value -> FilterChip(selected = direction == value, onClick = { direction = value }, label = { Text(value) }) } }
+            OutlinedTextField(title, { title = it }, label = { Text("Loan / debt name") }, singleLine = true)
+            OutlinedTextField(person, { person = it }, label = { Text("Person / bank / institution") }, singleLine = true)
+            OutlinedTextField(amount, { amount = it }, label = { Text("Original amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(start, { start = it }, label = { Text("Start date (YYYY-MM-DD)") }, singleLine = true)
+            OutlinedTextField(due, { due = it }, label = { Text("Due date (optional)") }, singleLine = true)
+            OutlinedTextField(rate, { rate = it }, label = { Text("Annual interest rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") })
+        }
+    }, confirmButton = { Button(onClick = { val value = amount.toDoubleOrNull(); val interest = rate.toDoubleOrNull(); if (title.isNotBlank() && value != null && value > 0 && interest != null && interest >= 0 && runCatching { LocalDate.parse(start) }.isSuccess && (due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess)) onSave(title.trim(), direction, person.trim(), value, start, due, interest, notes.trim()) }) { Text("Save debt") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+@Composable
+private fun DebtBalanceDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
+    var amount by remember(debt.debtId) { mutableStateOf(debt.outstandingAmount.toString()) }
+    var date by remember(debt.debtId) { mutableStateOf(LocalDate.now().toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update outstanding balance") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(amount, { amount = it }, label = { Text("Outstanding amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true); OutlinedTextField(date, { date = it }, label = { Text("As on date (YYYY-MM-DD)") }, singleLine = true) } }, confirmButton = { Button(onClick = { val v = amount.toDoubleOrNull(); if (v != null && v >= 0 && runCatching { LocalDate.parse(date) }.isSuccess) onSave(v, date) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun DebtPaymentDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+    var amount by remember(debt.debtId) { mutableStateOf(debt.outstandingAmount.toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (debt.direction == "I owe") "Record repayment" else "Record amount received") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Outstanding: " + moneyFormat().format(debt.outstandingAmount)); OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) } }, confirmButton = { Button(onClick = { amount.toDoubleOrNull()?.takeIf { it > 0 && it <= debt.outstandingAmount }?.let(onSave) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+@Composable
+private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: () -> Unit, onDelete: (AssetEntity) -> Unit) {
+ val total = assets.sumOf { it.currentValue }
+ var deleteTarget by remember { mutableStateOf<AssetEntity?>(null) }
+ LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  item { PageHeader("Assets", "Track everything you own") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add asset") } } }
+  item { MetricCard("Total asset value", moneyFormat().format(total), Icons.Default.Inventory2, Green, Modifier.fillMaxWidth()) }
+  if (assets.isEmpty()) item { EmptyState("No assets yet", "Add property, gold, vehicles, deposits or any custom asset.") }
+  items(assets, key = { it.assetId }) { asset ->
+   Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) { Text(asset.name, fontWeight = FontWeight.SemiBold); Text(asset.category + " · " + asset.ownership, color = Muted, style = MaterialTheme.typography.bodySmall) }
+      Text(moneyFormat().format(asset.currentValue), fontWeight = FontWeight.Bold)
+     }
+     if (asset.purchaseValue > 0) Text("Purchase value: " + moneyFormat().format(asset.purchaseValue), color = Muted, style = MaterialTheme.typography.bodySmall)
+     if (asset.location.isNotBlank()) Text("Location: " + asset.location, color = Muted, style = MaterialTheme.typography.bodySmall)
+     if (asset.notes.isNotBlank()) Text(asset.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { IconButton(onClick = { deleteTarget = asset }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete asset", tint = Red) } }
+    }
+   }
+  }
+ }
+ deleteTarget?.let { asset ->
+  AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete asset?") },
+   text = { Text("Permanently remove this asset and its value from your records?") },
+   confirmButton = { TextButton(onClick = { onDelete(asset); deleteTarget = null }) { Text("Delete", color = Red) } },
+   dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+ }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Double,Double,String,String,String) -> Unit) {
+ var name by remember { mutableStateOf("") }; var category by remember { mutableStateOf("Other / Custom") }
+ var custom by remember { mutableStateOf("") }; var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
+ var purchase by remember { mutableStateOf("0") }; var current by remember { mutableStateOf("0") }
+ var ownership by remember { mutableStateOf("Self") }; var location by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }
+ var expanded by remember { mutableStateOf(false) }
+ val choices = listOf("Property & Land","Gold & Jewellery","Vehicle","Fixed Deposit","Cash","Retirement Fund","Stocks & Mutual Funds","Collectibles","Other / Custom")
+ AlertDialog(onDismissRequest = onDismiss, title = { Text("Add asset") }, text = {
+  Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+   OutlinedTextField(name,{name=it},label={Text("Asset name")},singleLine=true)
+   ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it}) {
+    OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
+    ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { choices.forEach { c -> DropdownMenuItem(text={Text(c)},onClick={category=c;expanded=false}) } }
+   }
+   if(category=="Other / Custom") OutlinedTextField(custom,{custom=it},label={Text("Custom category")},singleLine=true)
+   OutlinedTextField(purchaseDate,{purchaseDate=it},label={Text("Purchase date (YYYY-MM-DD)")},singleLine=true)
+   OutlinedTextField(purchase,{purchase=it},label={Text("Purchase value (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   OutlinedTextField(current,{current=it},label={Text("Current estimated value (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   OutlinedTextField(ownership,{ownership=it},label={Text("Ownership")},singleLine=true)
+   OutlinedTextField(location,{location=it},label={Text("Location (optional)")},singleLine=true)
+   OutlinedTextField(notes,{notes=it},label={Text("Notes (optional)")})
+  }
+ },confirmButton={ Button(onClick={
+  val p=purchase.toDoubleOrNull(); val c=current.toDoubleOrNull(); val cat=if(category=="Other / Custom") custom.trim() else category
+  if(name.isNotBlank() && cat.isNotBlank() && p!=null && c!=null && p>=0 && c>=0) onSave(name.trim(),cat,purchaseDate,p,c,ownership.ifBlank{"Self"},location.trim(),notes.trim())
+ }) { Text("Save asset") } },dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>) {
+    val today = LocalDate.now()
+    val years = (transactions.mapNotNull { runCatching { LocalDate.parse(it.transactionDate.take(10)).year }.getOrNull() } + today.year).distinct().sortedDescending()
+    val months = (1..12).map { it to java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) }
+    var level by remember { mutableStateOf("Overall") }
+    var selectedYear by remember { mutableIntStateOf(today.year) }
+    var selectedMonth by remember { mutableIntStateOf(today.monthValue) }
+    var yearMenu by remember { mutableStateOf(false) }
+    var monthMenu by remember { mutableStateOf(false) }
+
+    val periodTransactions = transactions.filter { transaction ->
+        val date = runCatching { LocalDate.parse(transaction.transactionDate.take(10)) }.getOrNull()
+        when (level) {
+            "Yearly" -> date?.year == selectedYear
+            "Monthly" -> date?.year == selectedYear && date.monthValue == selectedMonth
+            else -> true
+        }
+    }
+    val periodIncome = periodTransactions.filter { it.transactionType == "income" }.sumOf { it.amount }
+    val periodExpenses = periodTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
+    val periodInvestments = periodTransactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
+    val netSavings = periodIncome - periodExpenses - periodInvestments
+    val savingsRate = if (periodIncome > 0.0) netSavings / periodIncome * 100.0 else 0.0
+    val categoryGroups = periodTransactions.filter { it.transactionType == "expense" }
+        .groupBy { it.category.ifBlank { "Other" } }
+        .mapValues { entry -> entry.value.sumOf { it.amount } }
+        .toList().sortedByDescending { it.second }.take(6)
+    val accountGroups = periodTransactions.filter { it.transactionType == "expense" }
+        .groupBy { it.accountName.ifBlank { "Cash" } }
+        .mapValues { entry -> entry.value.sumOf { it.amount } }
+        .toList().sortedByDescending { it.second }.take(5)
+
+    val trendBuckets: List<Triple<String, Double, Double>> = when (level) {
+        "Yearly" -> (1..12).map { month ->
+            val prefix = "%04d-%02d".format(selectedYear, month)
+            val data = transactions.filter { it.transactionDate.startsWith(prefix) }
+            Triple(java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()),
+                data.filter { it.transactionType == "income" }.sumOf { it.amount },
+                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+        }
+        "Monthly" -> (0..4).map { week ->
+            val startDay = week * 7 + 1
+            val endDay = minOf(startDay + 6, java.time.YearMonth.of(selectedYear, selectedMonth).lengthOfMonth())
+            val data = periodTransactions.filter { item ->
+                val day = runCatching { LocalDate.parse(item.transactionDate.take(10)).dayOfMonth }.getOrNull()
+                day != null && day in startDay..endDay
+            }
+            Triple("Week ${week + 1}", data.filter { it.transactionType == "income" }.sumOf { it.amount },
+                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+        }
+        else -> years.take(6).reversed().map { year ->
+            val data = transactions.filter { it.transactionDate.startsWith(year.toString()) }
+            Triple(year.toString(), data.filter { it.transactionType == "income" }.sumOf { it.amount },
+                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+        }
+    }
+    val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third, kotlin.math.abs(it.second - it.third)) }?.coerceAtLeast(1.0) ?: 1.0
+    val totalCategorySpend = categoryGroups.sumOf { it.second }.coerceAtLeast(1.0)
+    val averageMonthlySpend = when (level) {
+        "Monthly" -> periodExpenses
+        "Yearly" -> periodExpenses / 12.0
+        else -> {
+            val count = years.size.coerceAtLeast(1)
+            periodExpenses / count
+        }
+    }
+    val periodLabel = when (level) {
+        "Yearly" -> selectedYear.toString()
+        "Monthly" -> "${months[selectedMonth - 1].second} $selectedYear"
+        else -> "All recorded time"
+    }
+    val money = moneyFormat()
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        item { PageHeader("Analytics", "Explore your finances by time period") }
+        item {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("Overall", "Yearly", "Monthly").forEachIndexed { index, option ->
+                    SegmentedButton(selected = level == option, onClick = { level = option }, shape = SegmentedButtonDefaults.itemShape(index, 3)) {
+                        Text(option, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+        if (level != "Overall") {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(onClick = { yearMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Year: $selectedYear")
+                            Icon(Icons.Default.ArrowDropDown, null)
+                        }
+                        DropdownMenu(expanded = yearMenu, onDismissRequest = { yearMenu = false }) {
+                            years.forEach { year -> DropdownMenuItem(text = { Text(year.toString()) }, onClick = { selectedYear = year; yearMenu = false }) }
+                        }
+                    }
+                    if (level == "Monthly") {
+                        Box(Modifier.weight(1.25f)) {
+                            OutlinedButton(onClick = { monthMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(months[selectedMonth - 1].second.take(3))
+                                Icon(Icons.Default.ArrowDropDown, null)
+                            }
+                            DropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
+                                months.forEach { (number, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { selectedMonth = number; monthMenu = false }) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+                Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("NET SAVINGS", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(money.format(netSavings), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(periodLabel + " · Income minus expenses and investments", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider(color = Color.White.copy(alpha = .2f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("SAVINGS RATE", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+                            Text(if (periodIncome > 0.0) String.format(Locale.getDefault(), "%.1f%%", savingsRate) else "—", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("TRANSACTIONS", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+                            Text(periodTransactions.size.toString(), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("Income", money.format(periodIncome), Icons.Default.ArrowDownward, Green, Modifier.weight(1f))
+                MetricCard("Expenses", money.format(periodExpenses), Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
+            }
+        }
+        item { MetricCard("Investments", money.format(periodInvestments), Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
+        item {
+            AnalyticsCard(title = "Income vs expenses", subtitle = when (level) {
+                "Yearly" -> "Monthly breakdown · $selectedYear"
+                "Monthly" -> "Weekly breakdown · $periodLabel"
+                else -> "Yearly breakdown · recent years"
+            }) {
+                trendBuckets.forEach { (label, bucketIncome, bucketExpense) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.width(48.dp), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                Box(Modifier.fillMaxWidth((bucketIncome / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
+                            }
+                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                Box(Modifier.fillMaxWidth((bucketExpense / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
+                            }
+                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                Box(Modifier.fillMaxWidth((kotlin.math.abs(bucketIncome - bucketExpense) / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Gold, CircleShape))
+                            }
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        Text(money.format(bucketExpense), modifier = Modifier.width(78.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AnalyticsLegend(Green, "Income")
+                    AnalyticsLegend(Red, "Expenses")
+                    AnalyticsLegend(Gold, "Net savings")
+                }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
+                if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                else categoryGroups.forEach { (category, amount) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                            Text(money.format(amount), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Box(Modifier.fillMaxWidth().height(8.dp).background(Sage, CircleShape)) {
+                            Box(Modifier.fillMaxWidth((amount / totalCategorySpend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Spending by account", subtitle = periodLabel) {
+                if (accountGroups.isEmpty()) Text("Account breakdown will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                else accountGroups.forEach { (account, amount) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(account, Modifier.weight(1f))
+                        Text(money.format(amount), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Investment value history", subtitle = "Recorded portfolio valuations by date") {
+                val dated = investmentValuations.groupBy { it.asOnDate }.toSortedMap()
+                if (dated.isEmpty()) Text("Investment valuation history will appear after updates.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                dated.forEach { (date, entries) -> InsightLine(date, money.format(entries.sumOf { it.value })) }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Debt balance history", subtitle = "Recorded outstanding balances by date") {
+                val dated = debtValuations.groupBy { it.asOnDate }.toSortedMap()
+                if (dated.isEmpty()) Text("Debt balance history will appear after updates.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                dated.forEach { (date, entries) -> InsightLine(date, money.format(entries.sumOf { it.outstandingAmount })) }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Quick insights", subtitle = periodLabel) {
+                InsightLine("Average monthly expenses", money.format(averageMonthlySpend))
+                InsightLine("Highest spending category", categoryGroups.firstOrNull()?.first ?: "Not enough data")
+                InsightLine("Investment contributions", money.format(periodInvestments))
+                InsightLine("Transfers", "Excluded from income and expenses")
+            }
+        }
+        if (periodTransactions.isEmpty()) item { EmptyState("No data for this period", "Add transactions or choose another time range to see your analytics.") }
+    }
+}
+
+@Composable
+private fun AnalyticsCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsLegend(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(8.dp).background(color, CircleShape))
+        Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun InsightLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text(value, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            PageHeader("Settings", "Personalise and manage your finance tracker")
+        }
+        item {
+            Text("PREFERENCES", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Palette, null, tint = Green)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Appearance", fontWeight = FontWeight.SemiBold)
+                            Text("Choose how TrackPense looks", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf("System", "Light", "Dark").forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = themeMode == mode,
+                                onClick = { onThemeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index, 3)
+                            ) { Text(mode, maxLines = 1) }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text("DATA & WORKBOOK", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.TableChart, null, tint = Green)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Excel workbook", fontWeight = FontWeight.SemiBold)
+                            Text("Your personal data file", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Default.Info, null, tint = Muted, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                syncMessage.ifBlank { "Choose a folder to create your Excel workbook." },
+                                color = Muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Button(onClick = onChooseFolder, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Choose workbook folder")
+                    }
+                    OutlinedButton(onClick = onSyncWorkbook, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.Sync, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sync workbook now")
+                    }
+                }
+            }
+        }
+        item {
+            Text("SECURITY", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Security, null, tint = Green)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("App lock", fontWeight = FontWeight.SemiBold)
+                        Text("Protect the app with your device security", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = appLockEnabled, onCheckedChange = onAppLockChange)
+                }
+            }
+        }
+        item {
+            Text("ABOUT", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Green)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("TrackPense", fontWeight = FontWeight.SemiBold)
+                            Text("Your money, in balance.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Version", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        Text("0.1.0", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Home screen widgets", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        Text("Coming soon", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.Lock, null, tint = Green, modifier = Modifier.size(52.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("TrackPense is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Verify your device to view your financial information.", color = Muted)
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onUnlock) { Text("Unlock with device security") }
+    }
+}
+@Composable
+private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, status: String) {
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Green)
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(status, color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.Inbox, null, tint = Green, modifier = Modifier.size(30.dp))
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TransactionDialog(
+    accounts: List<AccountEntity>, onDismiss: () -> Unit,
+    onSave: (String, Double, String, String, String, String, String) -> Unit
+) {
+    var type by remember { mutableStateOf("expense") }
+    var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Food & Dining") }
+    var customCategory by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf(accounts.firstOrNull()?.accountName ?: "Cash") }
+    var target by remember { mutableStateOf(accounts.getOrNull(1)?.accountName ?: "") }
+    var note by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var accountExpanded by remember { mutableStateOf(false) }
+    var targetExpanded by remember { mutableStateOf(false) }
+
+    val categories = when (type) {
+        "income" -> listOf("Salary", "Business Income", "Freelance", "Interest", "Dividend", "Rental Income", "Bonus", "Gift", "Refund", "Other")
+        "investment" -> listOf("Mutual Fund", "Stocks", "ETF", "Fixed Deposit", "PPF", "EPF", "NPS", "Bonds", "Gold", "Crypto", "Other")
+        "transfer" -> listOf("Account Transfer", "Other")
+        else -> listOf("Food & Dining", "Groceries", "Shopping", "Housing & Rent", "Utilities", "Transport", "Fuel", "Healthcare", "Education", "Entertainment", "Travel", "Personal Care", "Insurance", "EMI & Loan", "Family", "Gifts & Donations", "Taxes", "Fees & Charges", "Other")
+    }
+    LaunchedEffect(type) { category = categories.first(); customCategory = "" }
+    val resolvedCategory = if (category == "Other") customCategory.trim() else category
+    val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
+    val validDate = runCatching { LocalDate.parse(date) }.isSuccess
+    val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && target != account))
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Add transaction", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Record money moving in or out", style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+        },
+        text = {
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(
+                        listOf("expense", "income"),
+                        listOf("transfer", "investment")
+                    ).forEach { rowKinds ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowKinds.forEach { kind ->
+                                val selected = type == kind
+                                val label = when (kind) {
+                                    "expense" -> "Expense"
+                                    "income" -> "Income"
+                                    "transfer" -> "Transfer"
+                                    else -> "Investment"
+                                }
+                                val icon = when (kind) {
+                                    "expense" -> Icons.Default.ArrowUpward
+                                    "income" -> Icons.Default.ArrowDownward
+                                    "transfer" -> Icons.Default.SwapHoriz
+                                    else -> Icons.Default.TrendingUp
+                                }
+                                Surface(
+                                    onClick = { type = kind },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (selected) 1.dp else 0.dp,
+                                        color = if (selected) Green.copy(alpha = .45f) else Color.Transparent
+                                    )
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 11.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(icon, contentDescription = null, tint = if (selected) Green else Muted, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(label, color = if (selected) Green else MaterialTheme.colorScheme.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (type == "investment") {
+                    Text(
+                        "Investment contribution",
+                        color = Green,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Sage.copy(alpha = .72f))) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
+                        Text("AMOUNT", color = Green, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("₹", style = MaterialTheme.typography.headlineMedium, color = Green, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedTextField(
+                                value = amount,
+                                onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                placeholder = { Text("0") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
+                                )
+                            )
+                        }
+                    }
+                }
+                ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                    OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                        categories.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { category = item; categoryExpanded = false }) }
+                    }
+                }
+                if (category == "Other") OutlinedTextField(customCategory, { customCategory = it }, label = { Text("Custom category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
+                    OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                    ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
+                        accounts.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, onClick = { account = item.accountName; accountExpanded = false }) }
+                    }
+                }
+                if (type == "transfer") {
+                    ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
+                        OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                        ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
+                            accounts.filter { it.accountName != account }.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, onClick = { target = item.accountName; targetExpanded = false }) }
+                        }
+                    }
+                    if (accounts.size < 2) Text("Add another account before recording a transfer.", color = Red, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true, isError = !validDate)
+                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), maxLines = 2)
+            }
+        },
+        confirmButton = {
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank()) onSave(type, amount.toDouble(), resolvedCategory, account, target, note, date) },
+                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
+                Text("Save transaction")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = MaterialTheme.colorScheme.surface
+    )
+}
+@Composable
+private fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, Double) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var bank by remember { mutableStateOf("") }
+    var opening by remember { mutableStateOf("0") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add account") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Account name") }, singleLine = true)
+                OutlinedTextField(bank, { bank = it }, label = { Text("Bank / institution") }, singleLine = true)
+                OutlinedTextField(opening, { opening = it }, label = { Text("Opening balance (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            }
+        },
+        confirmButton = {
+            Button(onClick = { val value = opening.toDoubleOrNull(); if (name.isNotBlank() && value != null) onSave(name, bank, value) }) { Text("Add account") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun moneyFormat(): NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
+    currency = java.util.Currency.getInstance("INR")
+    maximumFractionDigits = 0
+}
