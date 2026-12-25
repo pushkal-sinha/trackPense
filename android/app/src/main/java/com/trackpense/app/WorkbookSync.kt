@@ -511,7 +511,7 @@ object WorkbookSync {
     private fun applyWorkbookStyling(book: Workbook) {
         val titleStyle = book.createCellStyle().apply {
             fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.DARK_BLUE.index
-            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
+            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
             alignment = org.apache.poi.ss.usermodel.HorizontalAlignment.LEFT
             verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
             setFont(book.createFont().apply { bold = true; fontHeightInPoints = 16; color = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index })
