@@ -41,7 +41,7 @@ private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INSIGHTS("Insights"), SETTINGS("Settings")
+    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INSIGHTS("Analytics"), SETTINGS("Settings")
 }
 
 class MainActivity : ComponentActivity() {
@@ -557,56 +557,176 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
  }) { Text("Save asset") } },dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double) {
-    val monthLabels = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    val currentYear = LocalDate.now().year
-    val monthly = monthLabels.indices.map { index ->
-        val month = "%04d-%02d".format(currentYear, index + 1)
-        transactions.filter { it.transactionDate.startsWith(month) }
+    var period by remember { mutableStateOf("This month") }
+    val today = LocalDate.now()
+    val monthStart = today.withDayOfMonth(1)
+    val yearStart = today.withDayOfYear(1)
+    val periodTransactions = transactions.filter { transaction ->
+        val date = runCatching { LocalDate.parse(transaction.transactionDate.take(10)) }.getOrNull()
+        when (period) {
+            "This month" -> date != null && !date.isBefore(monthStart) && !date.isAfter(today)
+            "This year" -> date != null && !date.isBefore(yearStart) && !date.isAfter(today)
+            else -> true
+        }
     }
-    val maxValue = (monthly.maxOfOrNull { list -> list.filter { it.transactionType == "expense" }.sumOf { it.amount } } ?: 0.0).coerceAtLeast(1.0)
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { PageHeader("Insights", "Understand where your money goes") }
+    val periodIncome = periodTransactions.filter { it.transactionType == "income" }.sumOf { it.amount }
+    val periodExpenses = periodTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
+    val periodInvestments = periodTransactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
+    val netSavings = periodIncome - periodExpenses - periodInvestments
+    val savingsRate = if (periodIncome > 0.0) (netSavings / periodIncome * 100.0).coerceIn(-999.0, 100.0) else 0.0
+    val categoryGroups = periodTransactions.filter { it.transactionType == "expense" }
+        .groupBy { it.category.ifBlank { "Other" } }
+        .mapValues { entry -> entry.value.sumOf { it.amount } }
+        .toList().sortedByDescending { it.second }.take(6)
+    val accountGroups = periodTransactions.filter { it.transactionType == "expense" }
+        .groupBy { it.accountName.ifBlank { "Cash" } }
+        .mapValues { entry -> entry.value.sumOf { it.amount } }
+        .toList().sortedByDescending { it.second }.take(5)
+    val monthBuckets = (5 downTo 0).map { offset ->
+        val month = java.time.YearMonth.from(today).minusMonths(offset.toLong())
+        val monthTransactions = transactions.filter { it.transactionDate.startsWith(month.toString()) }
+        Triple(month.format(DateTimeFormatter.ofPattern("MMM")), monthTransactions.filter { it.transactionType == "income" }.sumOf { it.amount },
+            monthTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount })
+    }
+    val maxMonthly = monthBuckets.maxOfOrNull { maxOf(it.second, it.third) }?.coerceAtLeast(1.0) ?: 1.0
+    val totalCategorySpend = categoryGroups.sumOf { it.second }.coerceAtLeast(1.0)
+    val averageMonthlySpend = monthBuckets.map { it.third }.filter { it > 0.0 }.let { values ->
+        if (values.isEmpty()) 0.0 else values.average()
+    }
+    val money = moneyFormat()
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        item { PageHeader("Analytics", "Your money patterns, at a glance") }
+        item {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("This month", "This year", "All time").forEachIndexed { index, option ->
+                    SegmentedButton(selected = period == option, onClick = { period = option }, shape = SegmentedButtonDefaults.itemShape(index, 3)) {
+                        Text(option, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+                Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("NET SAVINGS", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(money.format(netSavings), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text("Income minus expenses and investments", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider(color = Color.White.copy(alpha = .2f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("SAVINGS RATE", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+                            Text(if (periodIncome > 0.0) String.format(Locale.getDefault(), "%.1f%%", savingsRate) else "—", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("TRANSACTIONS", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+                            Text(periodTransactions.size.toString(), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("Income", moneyFormat().format(income), Icons.Default.ArrowDownward, Green, Modifier.weight(1f))
-                MetricCard("Expenses", moneyFormat().format(expenses), Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
+                MetricCard("Income", money.format(periodIncome), Icons.Default.ArrowDownward, Green, Modifier.weight(1f))
+                MetricCard("Expenses", money.format(periodExpenses), Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
             }
         }
-        item { MetricCard("Investments", moneyFormat().format(investments), Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
+        item { MetricCard("Investments", money.format(periodInvestments), Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Monthly expenses", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    monthLabels.forEachIndexed { index, label ->
-                        val value = monthly[index].filter { it.transactionType == "expense" }.sumOf { it.amount }
+            AnalyticsCard(title = "Income vs expenses", subtitle = "Last 6 months") {
+                monthBuckets.forEach { (label, monthIncome, monthExpense) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, modifier = Modifier.width(34.dp), color = Muted, style = MaterialTheme.typography.labelSmall)
-                            Box(Modifier.weight(1f).height(9.dp).background(Cream, CircleShape)) {
-                                Box(Modifier.fillMaxWidth((value / maxValue).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
+                            Text(label, Modifier.width(38.dp), color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                    Box(Modifier.fillMaxWidth((monthIncome / maxMonthly).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
+                                }
+                                Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                    Box(Modifier.fillMaxWidth((monthExpense / maxMonthly).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
+                                }
                             }
-                            Text(moneyFormat().format(value), modifier = Modifier.width(88.dp), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Spacer(Modifier.width(8.dp))
+                            Text(money.format(monthExpense), modifier = Modifier.width(82.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AnalyticsLegend(Green, "Income")
+                    AnalyticsLegend(Red, "Expenses")
+                }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Top spending categories", subtitle = if (period == "All time") "Across all recorded expenses" else period) {
+                if (categoryGroups.isEmpty()) {
+                    Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                } else categoryGroups.forEach { (category, amount) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                            Text(money.format(amount), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Box(Modifier.fillMaxWidth().height(8.dp).background(Sage, CircleShape)) {
+                            Box(Modifier.fillMaxWidth((amount / totalCategorySpend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
                         }
                     }
                 }
             }
         }
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Spending by category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    val groups = transactions.filter { it.transactionType == "expense" }.groupBy { it.category }.mapValues { it.value.sumOf { t -> t.amount } }.toList().sortedByDescending { it.second }.take(6)
-                    if (groups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    groups.forEach { (category, amount) ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(category, Modifier.weight(1f))
-                            Text(moneyFormat().format(amount), fontWeight = FontWeight.SemiBold)
-                        }
+            AnalyticsCard(title = "Spending by account", subtitle = "Where expenses are recorded") {
+                if (accountGroups.isEmpty()) Text("Account breakdown will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                else accountGroups.forEach { (account, amount) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(account, Modifier.weight(1f))
+                        Text(money.format(amount), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
+        item {
+            AnalyticsCard(title = "Quick insights", subtitle = "Based on the selected period") {
+                InsightLine("Average monthly expenses", money.format(averageMonthlySpend))
+                InsightLine("Highest spending category", categoryGroups.firstOrNull()?.first ?: "Not enough data")
+                InsightLine("Investment contributions", money.format(periodInvestments))
+                InsightLine("Transfers", "Excluded from income and expenses")
+            }
+        }
+        if (periodTransactions.isEmpty()) item { EmptyState("No data for this period", "Add transactions or choose another time range to see your analytics.") }
+    }
+}
+
+@Composable
+private fun AnalyticsCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsLegend(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(8.dp).background(color, CircleShape))
+        Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun InsightLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text(value, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
     }
 }
 
