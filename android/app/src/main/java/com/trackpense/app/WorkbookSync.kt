@@ -19,6 +19,7 @@ import java.util.UUID
 data class WorkbookSyncResult(
     val importedTransactions: Int,
     val importedAccounts: Int,
+    val importedAssets: Int,
     val conflicts: Int,
     val message: String
 )
@@ -57,6 +58,7 @@ object WorkbookSync {
                     val localAccounts = dao.allAccounts().associateBy { it.accountId }.toMutableMap()
                     var importedTransactions = 0
                     var importedAccounts = 0
+                    var importedAssets = 0
                     var conflicts = 0
 
                     // Read account rows. Row 3 is the header in the supplied workbook.
@@ -179,6 +181,39 @@ object WorkbookSync {
                         }
                     }
 
+                    // Import user-edited assets from the dedicated Assets tab.
+                    val assetsSheetForRead = book.getSheet("Assets")
+                    val localAssets = dao.allAssets().associateBy { it.assetId }.toMutableMap()
+                    for (rowIndex in 3..assetsSheetForRead.lastRowNum) {
+                        val row = assetsSheetForRead.getRow(rowIndex) ?: continue
+                        val name = row.string(0)
+                        if (name.isBlank()) continue
+                        val id = row.string(8).ifBlank { UUID.randomUUID().toString() }
+                        val stamp = row.string(9)
+                        val snapshot = row.string(10)
+                        val values = listOf(row.string(0),row.string(1),row.string(2),row.number(3).toString(),
+                            row.number(4).toString(),row.string(5),row.string(6),row.string(7))
+                        val changed = snapshot.isNotBlank() && snapshot != hash(values)
+                        val old = localAssets[id]
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++
+                            continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = AssetEntity(
+                                assetId = id, name = name, category = row.string(1),
+                                purchaseDate = row.string(2), purchaseValue = row.number(3),
+                                currentValue = row.number(4), ownership = row.string(5).ifBlank { "Self" },
+                                location = row.string(6), notes = row.string(7),
+                                createdAt = old?.createdAt ?: now, updatedAt = now
+                            )
+                            dao.insertAsset(item)
+                            localAssets[id] = item
+                            importedAssets++
+                        }
+                    }
+
                     // Re-read after imports, then upsert workbook rows without disturbing report sheets.
                     val accounts = dao.allAccounts()
                     val transactions = dao.allTransactions()
@@ -207,8 +242,8 @@ object WorkbookSync {
                         ?: error("Could not write the Excel workbook. Check folder permissions.")
                     output.use { book.write(it) }
                     WorkbookSyncResult(
-                        importedTransactions, importedAccounts, conflicts,
-                        "Workbook updated · $importedTransactions imported · $importedAccounts accounts imported" +
+                        importedTransactions, importedAccounts, importedAssets, conflicts,
+                        "Workbook updated · $importedTransactions transactions · $importedAccounts accounts · $importedAssets assets imported" +
                             if (conflicts > 0) " · $conflicts conflicts need review" else ""
                     )
                 }
