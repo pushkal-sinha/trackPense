@@ -73,6 +73,7 @@ object WorkbookSync {
 
                 workbook.use { book ->
                     ensureSheets(book)
+                    prepareStartHereAndDashboard(book)
                     val profileSheet = book.getSheet("Profile") ?: book.createSheet("Profile")
                     val profileRow = profileSheet.getRow(0) ?: profileSheet.createRow(0)
                     val storedName = profileRow.getCell(1)?.toString()?.trim().orEmpty()
@@ -508,6 +509,123 @@ object WorkbookSync {
         if (index >= 0) book.removeSheetAt(index)
     }
 
+    private fun prepareStartHereAndDashboard(book: Workbook) {
+        val start = book.getSheet("Start Here") ?: book.createSheet("Start Here")
+        while (start.lastRowNum >= 0) start.removeRow(start.getRow(start.lastRowNum) ?: break)
+        start.mergedRegions.toList().forEach { start.removeMergedRegion(start.mergedRegions.indexOf(it)) }
+        val dark = org.apache.poi.ss.usermodel.IndexedColors.DARK_GREEN.index
+        val cream = org.apache.poi.ss.usermodel.IndexedColors.LIGHT_YELLOW.index
+        val white = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index
+        val green = org.apache.poi.ss.usermodel.IndexedColors.DARK_TEAL.index
+        val titleStyle = book.createCellStyle().apply {
+            setFillForegroundColor(dark); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(18); setColor(white); fontName = "Aptos Display" })
+        }
+        val subtitleStyle = book.createCellStyle().apply {
+            setWrapText(true); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setFontHeightInPoints(10); setColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_80_PERCENT.index) })
+        }
+        val sectionStyle = book.createCellStyle().apply {
+            setFillForegroundColor(cream); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(13); setColor(dark) })
+        }
+        val stepStyle = book.createCellStyle().apply {
+            setFont(book.createFont().apply { setBold(true); setColor(green) })
+            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+        }
+        val bodyStyle = book.createCellStyle().apply {
+            setWrapText(true); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setFontHeightInPoints(10) })
+            setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.HAIR)
+        }
+        fun put(rowIndex: Int, col: Int, value: String, style: org.apache.poi.ss.usermodel.CellStyle) {
+            val row = start.getRow(rowIndex) ?: start.createRow(rowIndex)
+            row.createCell(col).apply { setCellValue(value); cellStyle = style }
+        }
+        start.setColumnWidth(0, 28 * 256); start.setColumnWidth(1, 30 * 256)
+        for (c in 2..5) start.setColumnWidth(c, 20 * 256)
+        put(0,0,"TRACKPENSE | PERSONAL FINANCE WORKBOOK",titleStyle)
+        start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(0,0,0,5)); start.getRow(0).heightInPoints = 32f
+        put(1,0,"One workbook for monthly control, annual review, investments, transfers and net worth. Keep this file in your own Google Drive.",subtitleStyle)
+        start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(1,1,0,5)); start.getRow(1).heightInPoints = 30f
+        put(3,0,"HOW TO USE THIS WORKBOOK",sectionStyle); start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(3,3,0,5))
+        val steps = listOf(
+            "1. Set your year" to "Enter the reporting year on Dashboard. Monthly and yearly reports use this year.",
+            "2. Add accounts" to "In Accounts, enter each bank, wallet, cash or credit-card account and its opening balance.",
+            "3. Record activity" to "Use Transactions for income and expenses. Use Transfers for money moved between your own accounts.",
+            "4. Record investments" to "Use Investments for SIPs, lump sums, redemptions and current values. Investments are not everyday expenses.",
+            "5. Review monthly" to "Monthly Tracking gives income, expenses, savings and category spend for each month.",
+            "6. Review annually" to "Yearly Tracking and Yearly Report summarise the selected year. Change Dashboard reporting year to review another year.",
+            "7. Keep one workbook" to "Continue adding rows in the master data tabs each year. Do not create a new workbook annually."
+        )
+        steps.forEachIndexed { i, pair ->
+            val r = 4 + i
+            put(r,0,pair.first,stepStyle); put(r,1,pair.second,bodyStyle)
+            start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r,r,1,5))
+            start.getRow(r).heightInPoints = 30f
+        }
+        put(13,0,"IMPORTANT NOTES",sectionStyle); start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(13,13,0,5))
+        val notes = listOf(
+            "• Transfers between your own accounts belong only in Transfers. They are not income or expenses.",
+            "• Enter expenses and income as positive numbers in their respective columns.",
+            "• Investments are tracked separately from everyday spending.",
+            "• Template contains no personal financial data. Replace sample values with your own."
+        )
+        notes.forEachIndexed { i, note ->
+            val r = 14 + i
+            put(r,0,note,bodyStyle); start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r,r,0,5))
+            start.getRow(r).heightInPoints = 25f
+        }
+        start.setDefaultRowHeightInPoints(22f)
+
+        val dash = book.getSheet("Dashboard") ?: book.createSheet("Dashboard")
+        val oldYear = dash.getRow(3)?.getCell(1)?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() }
+            ?: java.time.LocalDate.now().year
+        while (dash.lastRowNum >= 0) dash.removeRow(dash.getRow(dash.lastRowNum) ?: break)
+        dash.mergedRegions.toList().forEach { dash.removeMergedRegion(dash.mergedRegions.indexOf(it)) }
+        for ((col,width) in listOf(28,18,28,18,30,18,22,16).withIndex()) dash.setColumnWidth(col,width*256)
+        fun cell(r:Int,c:Int,value:String,style:org.apache.poi.ss.usermodel.CellStyle?=null) {
+            val x=(dash.getRow(r)?:dash.createRow(r)).createCell(c); x.setCellValue(value); if(style!=null)x.cellStyle=style
+        }
+        val dashTitle = book.createCellStyle().apply {
+            cloneStyleFrom(titleStyle); setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(18); setColor(white); fontName="Aptos Display" })
+        }
+        val dashSubtitle = book.createCellStyle().apply { cloneStyleFrom(subtitleStyle) }
+        cell(0,0,"TRACKPENSE | DASHBOARD",dashTitle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(0,0,0,7)); dash.getRow(0).heightInPoints=32f
+        cell(1,0,"Your financial snapshot. Enter the year to review in B4.",dashSubtitle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(1,1,0,7)); dash.getRow(1).heightInPoints=24f
+        cell(3,0,"Reporting year")
+        val yearStyle=book.createCellStyle().apply { setFillForegroundColor(cream); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND); setFont(book.createFont().apply { setBold(true); setColor(dark) }) }
+        cell(3,1,oldYear.toString(),yearStyle)
+        val labelStyle=book.createCellStyle().apply {
+            setFillForegroundColor(green); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setBold(true); setColor(white); setFontHeightInPoints(10) })
+        }
+        val valueStyle=book.createCellStyle().apply {
+            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.LIGHT_TURQUOISE.index); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setBold(true); setColor(dark); setFontHeightInPoints(16) })
+            setDataFormat(book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00"))
+        }
+        val percentStyle=book.createCellStyle().apply { cloneStyleFrom(valueStyle); setDataFormat(book.createDataFormat().getFormat("0.0%")) }
+        val cards=listOf(
+            Triple(5,0,"TOTAL INCOME"),Triple(5,2,"TOTAL EXPENSES"),Triple(5,4,"NET SAVINGS"),Triple(5,6,"SAVINGS RATE"),
+            Triple(9,0,"INVESTMENT CONTRIBUTIONS"),Triple(9,2,"CURRENT INVESTMENT VALUE"),Triple(9,4,"NET WORTH (TRACKED)")
+        )
+        cards.forEach { (r,c,label) ->
+            cell(r,c,label,labelStyle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r,r,c,c+1))
+            cell(r+1,c,"0",if(label=="SAVINGS RATE") percentStyle else valueStyle)
+            dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r+1,r+1,c,c+1))
+            dash.getRow(r).heightInPoints=25f; dash.getRow(r+1).heightInPoints=34f
+        }
+        cell(13,0,"QUICK CHECK",sectionStyle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(13,13,0,7))
+        listOf("Transactions count","Transfers count","Accounts listed","Uncategorised expenses").forEachIndexed { i,label ->
+            cell(14+i,0,label); cell(14+i,1,"0")
+        }
+        dash.setDefaultRowHeightInPoints(22f)
+    }
+
     private fun applyWorkbookStyling(book: Workbook) {
         val titleStyle = book.createCellStyle().apply {
             setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.DARK_BLUE.index)
@@ -560,6 +678,7 @@ object WorkbookSync {
         val moneyWords = listOf("amount","balance","income","expense","contribution","redemption","value","savings","worth","outstanding","purchase","total","fee")
         for (sheetIndex in 0 until book.numberOfSheets) {
             val sheet = book.getSheetAt(sheetIndex)
+            if (sheet.sheetName == "Start Here" || sheet.sheetName == "Dashboard") continue
             val lastColumn = (0..maxOf(0, sheet.lastRowNum)).mapNotNull { sheet.getRow(it)?.lastCellNum?.toInt() }.maxOrNull()?.minus(1) ?: 0
             val title = sheet.getRow(0) ?: sheet.createRow(0)
             if (title.string(0).isBlank()) title.text(0, sheet.sheetName)
@@ -786,18 +905,23 @@ object WorkbookSync {
         val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
         val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
         val investmentFlows = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
-        val transfers = transactions.filter { it.transactionType == "transfer" }.sumOf { it.amount }
+        val investmentValue = investments.sumOf { it.currentValue }
         val netWorth = accounts.sumOf { accountBalances[it.accountId] ?: it.openingBalance } +
-            assets.sumOf { it.currentValue } + investments.sumOf { it.currentValue } - debts.sumOf { it.outstandingAmount }
-        writeTableRows(sheet, listOf(
-            listOf("Total Income", income),
-            listOf("Total Expenses", expenses),
-            listOf("Investment Contributions", investmentFlows),
-            listOf("Transfers", transfers),
-            listOf("Net Savings", income - expenses - investmentFlows),
-            listOf("Accounts", accounts.size.toDouble()),
-            listOf("Net Worth (tracked)", netWorth)
-        ))
+            assets.sumOf { it.currentValue } + investmentValue - debts.sumOf { it.outstandingAmount }
+        fun setNumber(row:Int,col:Int,value:Double) {
+            val cell=(sheet.getRow(row)?:sheet.createRow(row)).getCell(col) ?: sheet.getRow(row)!!.createCell(col)
+            cell.setCellValue(value)
+        }
+        setNumber(6,0,income); setNumber(6,2,expenses); setNumber(6,4,income-expenses-investmentFlows)
+        setNumber(6,6,if(income>0) (income-expenses-investmentFlows)/income else 0.0)
+        setNumber(10,0,investmentFlows); setNumber(10,2,investmentValue); setNumber(10,4,netWorth)
+        val checks=listOf(
+            transactions.size.toDouble(),
+            transactions.count { it.transactionType=="transfer" }.toDouble(),
+            accounts.size.toDouble(),
+            transactions.count { it.transactionType=="expense" && it.category.isBlank() }.toDouble()
+        )
+        checks.forEachIndexed { i,v -> setNumber(14+i,1,v) }
     }
 
     private fun writeTableRows(sheet: org.apache.poi.ss.usermodel.Sheet, rows: List<List<Any>>) {
