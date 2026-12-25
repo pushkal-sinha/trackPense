@@ -76,7 +76,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                 ACTION_CATEGORY -> categoryIndex = (categoryIndex + intent.getIntExtra(EXTRA_DELTA, 1) + categories.size) % categories.size
                 ACTION_ACCOUNT -> accountIndex = (accountIndex + intent.getIntExtra(EXTRA_DELTA, 1) + accounts.size) % accounts.size
                 ACTION_DATE -> {
-                    date = runCatching { LocalDate.parse(date).plusDays(intent.getIntExtra(EXTRA_DELTA, 1)).toString() }.getOrDefault(LocalDate.now().toString())
+                    date = runCatching { LocalDate.parse(date).plusDays(intent.getIntExtra(EXTRA_DELTA, 1).toLong()).toString() }.getOrDefault(LocalDate.now().toString())
                 }
                 ACTION_TARGET -> {
                     val choices = accounts.filter { it.accountId != accounts[accountIndex.coerceIn(accounts.indices)].accountId }
