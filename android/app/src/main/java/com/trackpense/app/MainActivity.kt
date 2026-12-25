@@ -717,7 +717,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
     }
     editingTarget?.let { transaction ->
         TransactionDialog(accounts = accounts, onDismiss = { editingTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
-            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
+            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
             editingTarget = null
         }
     }
