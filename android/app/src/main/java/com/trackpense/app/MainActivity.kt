@@ -188,6 +188,7 @@ private fun TrackPenseApp(
     onAppLockChange: (Boolean) -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
+    var showNavigationMenu by remember { mutableStateOf(false) }
     var showEntry by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showAsset by remember { mutableStateOf(false) }
@@ -215,9 +216,9 @@ private fun TrackPenseApp(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (!tabletLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
-                AppTab.values().forEach { item ->
-                    NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(tabIcon(item), contentDescription = item.label) }, label = { Text(item.label, style = MaterialTheme.typography.labelSmall) })
-                }
+                NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
+                NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
+                NavigationBarItem(selected = showNavigationMenu || tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "All sections") }, label = { Text("More") })
             }
         },
         floatingActionButton = {
@@ -230,9 +231,9 @@ private fun TrackPenseApp(
     ) { padding ->
         Row(Modifier.fillMaxSize()) {
             if (tabletLayout) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                AppTab.values().forEach { item ->
-                    NavigationRailItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(tabIcon(item), contentDescription = item.label) }, label = { Text(item.label) }, alwaysShowLabel = true)
-                }
+                NavigationRailItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") }, alwaysShowLabel = true)
+                NavigationRailItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") }, alwaysShowLabel = true)
+                NavigationRailItem(selected = showNavigationMenu || tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "All sections") }, label = { Text("Menu") }, alwaysShowLabel = true)
             }
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
@@ -268,6 +269,38 @@ private fun TrackPenseApp(
             }
         }
     }
+    }
+
+    if (showNavigationMenu) {
+        AlertDialog(
+            onDismissRequest = { showNavigationMenu = false },
+            title = { Text("All sections", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AppTab.values().forEach { item ->
+                        Surface(
+                            onClick = {
+                                tab = item
+                                showNavigationMenu = false
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (tab == item) Sage else Color.Transparent
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(tabIcon(item), contentDescription = null, tint = if (tab == item) Green else Muted)
+                                Spacer(Modifier.width(14.dp))
+                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (tab == item) FontWeight.SemiBold else FontWeight.Normal)
+                                if (tab == item) Icon(Icons.Default.Check, contentDescription = "Current section", tint = Green)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {}
+        )
     }
 
     if (showWorkbookSetup) {
