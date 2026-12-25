@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -767,7 +768,7 @@ private fun SwipeTransactionRow(transaction: TransactionEntity, onDelete: () -> 
         Modifier.fillMaxWidth()
             .background(if (dragOffset < 0f) Red.copy(alpha = .13f) else Green.copy(alpha = .13f), RoundedCornerShape(17.dp))
             .pointerInput(transaction.transactionId) {
-                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                detectHorizontalDragGestures(
                     onHorizontalDrag = { change, amount ->
                         change.consume()
                         dragOffset = (dragOffset + amount).coerceIn(-threshold * 1.5f, threshold * 1.5f)
