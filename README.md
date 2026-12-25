@@ -1,45 +1,33 @@
 # TrackPense
 
-Native Android expense tracker built with Kotlin, Jetpack Compose, Room and WorkManager.
+Native Android personal finance tracker built with Kotlin, Jetpack Compose and Room.
 
-## Repository status
+## Current architecture
 
-This repository currently contains an early starter implementation. It is source code, **not a built or tested APK**.
+- Room is the on-device working database.
+- A user chooses a folder through Android's system folder picker.
+- TrackPense creates or updates **TrackPense Finance Tracker.xlsx** in that folder.
+- The workbook contains Accounts, Transactions, Transfers, Investments, Monthly Tracking, Yearly Tracking, reports, and an Assets tab.
+- Changes made in the app are written to the workbook after a save.
+- Changes made in Excel are read back when TrackPense next opens/resumes or when **Sync workbook now** is tapped.
+- Stable row IDs and snapshots are stored in hidden workbook columns. When both sides changed the same record, TrackPense reports a conflict instead of silently replacing either side.
 
-### Included
-- Android app module with Compose UI.
-- Local Room database for accounts and transactions.
-- Expense/income entry and recent-transaction list.
-- WorkManager network-constrained sync worker.
-- Manual sync action.
-- Legacy Google Apps Script endpoint and spreadsheet schema.
-
-### Not yet implemented
-- Per-user Google OAuth and Google Drive Picker.
-- Selecting or creating a spreadsheet in each user's own Drive.
-- Google Sheets API integration using each user's authorization.
-- Transfers and investment entry screens.
-- Database encryption, biometric/PIN lock, encrypted backup/restore.
-- Dark/light/system theme settings and home-screen widgets.
-- A production release build and device testing.
-
-## Important security note
-
-The current Apps Script + shared-secret path is a **personal-use prototype only**. A shared secret embedded in an APK can be extracted and must not be used for a public multi-user release. Do not publish real secrets or personal spreadsheet IDs.
-
-The intended multi-user architecture is:
-1. Each user signs in with their own Google account.
-2. Each user explicitly selects a spreadsheet using Google Picker, or creates one in their own Drive.
-3. TrackPense accesses only files the user selects/creates, using the narrow `drive.file` scope where supported.
-4. The app syncs directly to that user's selected spreadsheet. The developer's Drive is not used as a shared storage location.
+The workbook is a local mirror/interchange file. Room remains the source used by the app while it is running. Sync is not live while Excel is open; return to TrackPense or tap Sync workbook now to import changes.
 
 ## Build
 
-Open the `android/` directory in Android Studio and allow Gradle sync. The project does not currently include a Gradle wrapper and has not been validated by a full Android SDK build.
+Open the `android/` directory in Android Studio and allow Gradle sync. The app has **not yet been verified with a full Android build or device test**.
 
-## Project layout
+## First run
 
-- `android/` — native Android application source.
-- `google-apps-script/` — legacy single-user Apps Script prototype (not the planned public multi-user sync architecture).
+1. Install/run TrackPense.
+2. Choose a folder when prompted (or open Settings → Local Excel workbook → Choose workbook folder).
+3. TrackPense creates `TrackPense Finance Tracker.xlsx` there.
+4. Keep that file in the selected folder. Open and edit it with Excel or another compatible spreadsheet app.
+5. Return to TrackPense to sync workbook edits back into the app.
 
-See [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md) for the planned per-user Google Drive/OAuth setup.
+If you already have a detailed TrackPense workbook, copy it into the chosen folder and name it exactly `TrackPense Finance Tracker.xlsx` before selecting the folder. The app will open that workbook and preserve its other sheets while syncing its managed tabs.
+
+## Privacy
+
+No Google Cloud project, OAuth client, Apps Script endpoint, shared sync secret, or internet permission is required for this local workbook workflow. The folder can be on device storage or a connected document provider that supports read/write access.
