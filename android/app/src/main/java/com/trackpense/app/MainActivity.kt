@@ -1740,7 +1740,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
     selected?.let { item -> UpdateHoldingValueDialog(item, { selected = null }) { value, date -> onUpdate(item, value, date); selected = null } }
     deleteTarget?.let { holding ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete investment?") },
-            text = { Text("Permanently remove this investment and its valuation?") },
+            text = { Text("Permanently remove this investment, its valuation history, and all linked contribution transactions?") },
             confirmButton = { TextButton(onClick = { onDelete(holding); deleteTarget = null }) { Text("Delete", color = Red) } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
