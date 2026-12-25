@@ -624,10 +624,9 @@ object WorkbookSync {
                 }
             }
         }
-        for (index in oldLast downTo (3 + rows.size)) {
+        for (index in (3 + rows.size)..oldLast) {
             val row = sheet.getRow(index) ?: continue
-            sheet.removeRow(row)
-            if (index < sheet.lastRowNum) sheet.shiftRows(index + 1, sheet.lastRowNum, -1)
+            row.forEach { it.setCellValue("") }
         }
     }
 
