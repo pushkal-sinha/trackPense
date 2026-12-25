@@ -418,6 +418,10 @@ private fun TrackPenseApp(
             if (!isRefreshing) {
                 isRefreshing = true
                 onDataChanged()
+                scope.launch {
+                    delay(750)
+                    if (!workbookStatus.startsWith("Importing and syncing")) isRefreshing = false
+                }
             }
         }
     )
