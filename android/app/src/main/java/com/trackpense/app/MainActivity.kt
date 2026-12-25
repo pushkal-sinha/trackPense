@@ -426,23 +426,32 @@ private fun TrackPenseApp(
     val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
     val net = income - expenses - investments
     val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
-    val refreshThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+    val refreshThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
     var pullDistance by remember { mutableFloatStateOf(0f) }
     val latestRefresh by rememberUpdatedState(onDataChanged)
     val refreshConnection = remember(refreshThreshold) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y > 0f && source == NestedScrollSource.UserInput) {
-                    pullDistance = (pullDistance + available.y * 0.65f).coerceAtMost(refreshThreshold * 1.5f)
-                } else if (available.y < 0f && pullDistance > 0f) {
-                    pullDistance = (pullDistance + available.y).coerceAtLeast(0f)
+                // Only unconsumed downward movement reaches this parent when the child
+                // scrollable is already at its top edge.
+                if (available.y > 0f) {
+                    pullDistance = (pullDistance + available.y).coerceAtMost(refreshThreshold * 1.5f)
+                } else if (available.y < 0f) {
+                    pullDistance = 0f
                 }
                 return Offset.Zero
             }
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
                 val shouldRefresh = pullDistance >= refreshThreshold
                 pullDistance = 0f
                 if (shouldRefresh) latestRefresh()
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                // Clear partial pulls that did not reach the refresh threshold.
+                pullDistance = 0f
                 return Velocity.Zero
             }
         }
