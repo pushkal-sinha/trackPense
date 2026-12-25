@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.apache.poi.ss.usermodel.Cell
 import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.ss.usermodel.DataFormatter
+import org.apache.poi.ss.usermodel.DateUtil
 import org.apache.poi.ss.usermodel.Row
 import org.apache.poi.ss.usermodel.Workbook
 import org.apache.poi.ss.usermodel.WorkbookFactory
@@ -15,6 +16,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import java.security.MessageDigest
 import java.time.LocalDateTime
 import java.util.UUID
+import java.time.ZoneId
 
 data class WorkbookSyncResult(
     val importedTransactions: Int,
@@ -107,7 +109,7 @@ object WorkbookSync {
                     // Transactions are stored in the familiar A:N layout; O:Q are sync metadata.
                     for (rowIndex in 3..transactionSheet.lastRowNum) {
                         val row = transactionSheet.getRow(rowIndex) ?: continue
-                        val date = row.string(0)
+                        val date = row.date(0)
                         val category = row.string(4)
                         val accountName = row.string(8)
                         val income = row.number(6)
@@ -435,6 +437,12 @@ object WorkbookSync {
 
     private fun nextRow(sheet: org.apache.poi.ss.usermodel.Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
     private fun Row.string(index: Int): String = getCell(index)?.let { formatter.formatCellValue(it).trim() }.orEmpty()
+    private fun Row.date(index: Int): String {
+        val cell = getCell(index) ?: return ""
+        return if (cell.cellType == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+            cell.dateCellValue.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        } else formatter.formatCellValue(cell).trim()
+    }
     private fun Row.number(index: Int): Double = getCell(index)?.let { c ->
         when (c.cellType) {
             CellType.NUMERIC -> c.numericCellValue
