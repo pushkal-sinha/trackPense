@@ -228,7 +228,7 @@ private fun TrackPenseApp(
     var showDebt by remember { mutableStateOf(false) }
     var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
     var createWorkbookAfterWizard by remember { mutableStateOf(false) }
-    var showSetupWizard by remember { mutableStateOf(profileName.isBlank()) }
+    var showSetupWizard by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
