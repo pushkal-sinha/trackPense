@@ -13,11 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.Velocity
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -312,7 +311,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
 private fun TrackPenseApp(
     dao: TrackPenseDao,
@@ -412,34 +411,19 @@ private fun TrackPenseApp(
     val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
     val net = income - expenses - investments
     val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
-    val refreshThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
-    var pullDistance by remember { mutableFloatStateOf(0f) }
-    val latestRefresh by rememberUpdatedState(onDataChanged)
-    val refreshConnection = remember(refreshThreshold) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                // Only unconsumed downward movement reaches this parent when the child
-                // scrollable is already at its top edge.
-                if (available.y > 0f) {
-                    pullDistance = (pullDistance + available.y).coerceAtMost(refreshThreshold * 1.5f)
-                } else if (available.y < 0f) {
-                    pullDistance = 0f
-                }
-                return Offset.Zero
+    var isRefreshing by remember { mutableStateOf(false) }
+    val pullRefreshState = rememberPullRefreshState(
+        refreshing = isRefreshing,
+        onRefresh = {
+            if (!isRefreshing) {
+                isRefreshing = true
+                onDataChanged()
             }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                val shouldRefresh = pullDistance >= refreshThreshold
-                pullDistance = 0f
-                if (shouldRefresh) latestRefresh()
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                // Clear partial pulls that did not reach the refresh threshold.
-                pullDistance = 0f
-                return Velocity.Zero
-            }
+        }
+    )
+    LaunchedEffect(workbookStatus) {
+        if (isRefreshing && !workbookStatus.startsWith("Importing and syncing")) {
+            isRefreshing = false
         }
     }
 
@@ -555,7 +539,7 @@ private fun TrackPenseApp(
                     Modifier.weight(1f).fillMaxHeight(),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    Box(Modifier.widthIn(max = 1200.dp).fillMaxSize().nestedScroll(refreshConnection)) {
+                    Box(Modifier.widthIn(max = 1200.dp).fillMaxSize().pullRefresh(pullRefreshState)) {
                         when (tab) {
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, investmentHoldings, profileName,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
@@ -620,16 +604,11 @@ private fun TrackPenseApp(
                                 }
                             })
                         }
-                        if (pullDistance > 0f) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(40.dp),
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(progress = { (pullDistance / refreshThreshold).coerceIn(0f, 1f) }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                }
-                            }
-                        }
+                        PullRefreshIndicator(
+                            refreshing = isRefreshing,
+                            state = pullRefreshState,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
                     }
                 }
             } else {
@@ -695,6 +674,11 @@ private fun TrackPenseApp(
                                 }
                             })
                         }
+                        PullRefreshIndicator(
+                            refreshing = isRefreshing,
+                            state = pullRefreshState,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
                     }
                 }
             }
