@@ -106,6 +106,8 @@ interface TrackPenseDao {
 
     @Query("SELECT * FROM transactions WHERE synced = 0")
     suspend fun pendingTransactions(): List<TransactionEntity>
+    @Query("DELETE FROM transactions WHERE transactionId = :id")
+    suspend fun deleteTransaction(id: String)
 
     // Re-send the complete local history on manual sync. The sheet uses stable IDs to upsert safely.
     @Query("SELECT * FROM transactions ORDER BY transactionDate, transactionTime")
@@ -119,6 +121,8 @@ interface TrackPenseDao {
 
     @Query("SELECT * FROM accounts")
     suspend fun allAccounts(): List<AccountEntity>
+    @Query("DELETE FROM accounts WHERE accountId = :id")
+    suspend fun deleteAccount(id: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAsset(item: AssetEntity)
@@ -131,6 +135,8 @@ interface TrackPenseDao {
 
     @Query("UPDATE assets SET isArchived = 1, updatedAt = :stamp WHERE assetId = :id")
     suspend fun archiveAsset(id: String, stamp: String)
+    @Query("DELETE FROM assets WHERE assetId = :id")
+    suspend fun deleteAsset(id: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertInvestment(item: InvestmentEntity)
     @Query("SELECT * FROM investments WHERE isArchived = 0 ORDER BY name")
@@ -141,6 +147,8 @@ interface TrackPenseDao {
     suspend fun updateInvestmentValue(id: String, value: Double, stamp: String)
     @Query("UPDATE investments SET isArchived = 1, updatedAt = :stamp WHERE investmentId = :id")
     suspend fun archiveInvestment(id: String, stamp: String)
+    @Query("DELETE FROM investments WHERE investmentId = :id")
+    suspend fun deleteInvestment(id: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDebt(item: DebtEntity)
@@ -152,6 +160,8 @@ interface TrackPenseDao {
     suspend fun updateDebtBalance(id: String, amount: Double, closed: Boolean, stamp: String)
     @Query("UPDATE debts SET isClosed = 1, updatedAt = :stamp WHERE debtId = :id")
     suspend fun closeDebt(id: String, stamp: String)
+    @Query("DELETE FROM debts WHERE debtId = :id")
+    suspend fun deleteDebt(id: String)
 }
 
 @Database(
