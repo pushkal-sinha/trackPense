@@ -1018,17 +1018,32 @@ private fun InsightLine(label: String, value: String) {
 
 @Composable
 private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        item { PageHeader("Settings", "Make TrackPense work your way") }
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PageHeader("Settings", "Personalise and manage your finance tracker")
+        }
+        item {
+            Text("PREFERENCES", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Palette, null, tint = Green)
-                        Spacer(Modifier.width(10.dp))
-                        Column {
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Palette, null, tint = Green)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Appearance", fontWeight = FontWeight.SemiBold)
-                            Text("Choose your preferred theme", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("Choose how TrackPense looks", color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -1037,49 +1052,121 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                                 selected = themeMode == mode,
                                 onClick = { onThemeChange(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(index, 3)
-                            ) { Text(mode) }
+                            ) { Text(mode, maxLines = 1) }
                         }
                     }
                 }
             }
         }
         item {
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("DATA & WORKBOOK", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.TableChart, null, tint = Green)
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.TableChart, null, tint = Green)
+                        }
                         Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Local Excel workbook", fontWeight = FontWeight.SemiBold)
-                            Text("Choose a folder on this device or a connected storage provider.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Excel workbook", fontWeight = FontWeight.SemiBold)
+                            Text("Your personal data file", color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = onChooseFolder, modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Default.Info, null, tint = Muted, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                syncMessage.ifBlank { "Choose a folder to create your Excel workbook." },
+                                color = Muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Button(onClick = onChooseFolder, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("Choose workbook folder")
                     }
-                    OutlinedButton(onClick = onSyncWorkbook, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onSyncWorkbook, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.Sync, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("Sync workbook now")
                     }
                 }
             }
         }
         item {
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Security, null, tint = Green)
+            Text("SECURITY", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Security, null, tint = Green)
+                    }
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("App lock", fontWeight = FontWeight.SemiBold)
-                        Text("Require your device PIN, pattern or biometrics when reopening TrackPense.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Protect the app with your device security", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = appLockEnabled, onCheckedChange = onAppLockChange)
                 }
             }
         }
-        item { SettingsRow(Icons.Default.Widgets, "Home screen widgets", "Quick balance and add transaction", "Coming soon") }
-        item { SettingsRow(Icons.Default.Info, "About TrackPense", "Your money, in balance.", "Version 0.1.0") }
-        if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
+        item {
+            Text("ABOUT", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Green)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("TrackPense", fontWeight = FontWeight.SemiBold)
+                            Text("Your money, in balance.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Version", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        Text("0.1.0", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Home screen widgets", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        Text("Coming soon", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
