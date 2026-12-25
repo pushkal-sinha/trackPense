@@ -316,24 +316,59 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
         (filter == "All" || it.transactionType.equals(filter, true)) &&
             (it.category.contains(query, true) || it.notes.contains(query, true) || it.accountName.contains(query, true))
     }
-    Column(modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 18.dp)) {
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp)
+            .padding(top = 18.dp)
+    ) {
         PageHeader("Transactions", "Your complete money timeline")
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
-            query, { query = it }, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search transactions") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-            shape = RoundedCornerShape(15.dp), singleLine = true
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search transactions") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            shape = RoundedCornerShape(15.dp),
+            singleLine = true
         )
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("All", "expense", "income", "investment", "transfer").forEach {
-                FilterChip(selected = filter.equals(it, true), onClick = { filter = it }, label = { Text(it.replaceFirstChar { c -> c.uppercase() }) })
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            contentPadding = PaddingValues(end = 2.dp)
+        ) {
+            items(listOf("All", "expense", "income", "investment", "transfer")) { type ->
+                FilterChip(
+                    selected = filter.equals(type, true),
+                    onClick = { filter = type },
+                    label = { Text(type.replaceFirstChar { c -> c.uppercase() }) }
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
-        if (filtered.isEmpty()) EmptyState("No matching transactions", "Try another search or add a transaction.")
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 90.dp)) {
-            items(filtered, key = { it.transactionId }) { TransactionRow(it) }
+
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                EmptyState(
+                    "No matching transactions",
+                    "Try another search or add a transaction."
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
+            ) {
+                items(filtered, key = { it.transactionId }) { transaction ->
+                    TransactionRow(transaction)
+                }
+            }
         }
     }
 }
