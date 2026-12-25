@@ -492,7 +492,8 @@ object WorkbookSync {
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
         items.sortedBy { it.asOnDate }.forEach { item ->
-            val row = existing[item.investmentId + "|" + item.asOnDate] ?: sheet.createRow(nextRow(sheet))
+            val key = item.investmentId + "|" + item.asOnDate
+            val row = existing[key] ?: sheet.createRow(nextRow(sheet)).also { existing[key] = it }
             row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty()); row.num(3, item.value); row.text(4, item.createdAt)
         }
     }
@@ -502,7 +503,8 @@ object WorkbookSync {
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
         items.sortedBy { it.asOnDate }.forEach { item ->
-            val row = existing[item.debtId + "|" + item.asOnDate] ?: sheet.createRow(nextRow(sheet))
+            val key = item.debtId + "|" + item.asOnDate
+            val row = existing[key] ?: sheet.createRow(nextRow(sheet)).also { existing[key] = it }
             row.text(0, item.asOnDate); row.text(1, item.debtId); row.text(2, details[item.debtId]?.title.orEmpty()); row.text(3, details[item.debtId]?.direction.orEmpty()); row.num(4, item.outstandingAmount); row.text(5, item.createdAt)
         }
     }
