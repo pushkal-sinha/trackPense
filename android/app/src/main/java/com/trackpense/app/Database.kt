@@ -79,6 +79,23 @@ data class InvestmentEntity(
     val createdAt: String,
     val updatedAt: String
 )
+
+@Entity(tableName = "debts")
+data class DebtEntity(
+    @PrimaryKey val debtId: String = UUID.randomUUID().toString(),
+    val title: String,
+    val direction: String,
+    val personOrInstitution: String = "",
+    val originalAmount: Double,
+    val outstandingAmount: Double,
+    val startDate: String,
+    val dueDate: String = "",
+    val interestRate: Double = 0.0,
+    val notes: String = "",
+    val isClosed: Boolean = false,
+    val createdAt: String,
+    val updatedAt: String
+)
 @Dao
 interface TrackPenseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -124,11 +141,22 @@ interface TrackPenseDao {
     suspend fun updateInvestmentValue(id: String, value: Double, stamp: String)
     @Query("UPDATE investments SET isArchived = 1, updatedAt = :stamp WHERE investmentId = :id")
     suspend fun archiveInvestment(id: String, stamp: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDebt(item: DebtEntity)
+    @Query("SELECT * FROM debts WHERE isClosed = 0 ORDER BY dueDate, title")
+    fun observeDebts(): Flow<List<DebtEntity>>
+    @Query("SELECT * FROM debts ORDER BY dueDate, title")
+    suspend fun allDebts(): List<DebtEntity>
+    @Query("UPDATE debts SET outstandingAmount = :amount, isClosed = :closed, updatedAt = :stamp WHERE debtId = :id")
+    suspend fun updateDebtBalance(id: String, amount: Double, closed: Boolean, stamp: String)
+    @Query("UPDATE debts SET isClosed = 1, updatedAt = :stamp WHERE debtId = :id")
+    suspend fun closeDebt(id: String, stamp: String)
 }
 
 @Database(
-    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class],
-    version = 3,
+    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class TrackPenseDatabase : RoomDatabase() {
@@ -161,6 +189,12 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                 database.execSQL("CREATE TABLE IF NOT EXISTS investments (investmentId TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, platform TEXT NOT NULL, purchaseDate TEXT NOT NULL, initialInvestedAmount REAL NOT NULL, currentValue REAL NOT NULL, notes TEXT NOT NULL, isArchived INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)")
             }
         }
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS debts (debtId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, direction TEXT NOT NULL, personOrInstitution TEXT NOT NULL, originalAmount REAL NOT NULL, outstandingAmount REAL NOT NULL, startDate TEXT NOT NULL, dueDate TEXT NOT NULL, interestRate REAL NOT NULL, notes TEXT NOT NULL, isClosed INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)")
+            }
+        }
         @Volatile
         private var INSTANCE: TrackPenseDatabase? = null
 
@@ -170,7 +204,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrackPenseDatabase::class.java,
                     "trackpense.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }
