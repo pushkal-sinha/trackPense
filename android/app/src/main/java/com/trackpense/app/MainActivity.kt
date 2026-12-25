@@ -61,6 +61,7 @@ private fun tabIcon(item: AppTab) = when (item) {
 
 class MainActivity : ComponentActivity() {
     private var workbookFolderUri: Uri? = null
+    private var workbookFileUri: Uri? = null
     private var workbookStatus by mutableStateOf("Choose a folder to create your Excel workbook.")
     private var workbookSyncing = false
     private var workbookSyncRequestedAgain = false
@@ -78,8 +79,9 @@ class MainActivity : ComponentActivity() {
 
     private fun queueWorkbookSync() {
         val folder = workbookFolderUri
-        if (folder == null) {
-            workbookStatus = "Choose a folder in Settings to enable workbook sync."
+        val selectedFile = workbookFileUri
+        if (folder == null && selectedFile == null) {
+            workbookStatus = "Choose or connect an Excel workbook in Settings."
             return
         }
         if (workbookSyncing) {
@@ -91,13 +93,20 @@ class MainActivity : ComponentActivity() {
             try {
                 do {
                     workbookSyncRequestedAgain = false
-                    val activeFolder = workbookFolderUri ?: break
-                    workbookStatus = "Syncing Excel workbook…"
-                    val result = WorkbookSync.sync(this@MainActivity, activeFolder, dao)
+                    val activeFolder = workbookFolderUri
+                    val activeFile = workbookFileUri
+                    if (activeFolder == null && activeFile == null) break
+                    workbookStatus = "Importing and syncing Excel workbook…"
+                    val result = if (activeFile != null) WorkbookSync.sync(this@MainActivity, activeFile, dao, isFile = true)
+                        else WorkbookSync.sync(this@MainActivity, activeFolder!!, dao)
                     workbookStatus = result.fold(
                         onSuccess = { it.message },
-                        onFailure = { "Workbook sync failed: ${it.message ?: "Check folder access."}" }
+                        onFailure = { "Workbook sync failed: ${it.message ?: "Check workbook access."}" }
                     )
+                    if (result.isSuccess && dao.allAccounts().isEmpty()) {
+                        val now = LocalDateTime.now().toString()
+                        dao.insertAccount(AccountEntity(createdAt = now, updatedAt = now))
+                    }
                 } while (workbookSyncRequestedAgain)
             } finally {
                 workbookSyncing = false
@@ -113,7 +122,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (appLockEnabled && !appUnlocked) requestDeviceUnlock()
-        if (workbookFolderUri != null) queueWorkbookSync()
+        if (workbookFolderUri != null || workbookFileUri != null) queueWorkbookSync()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,22 +137,31 @@ class MainActivity : ComponentActivity() {
         }
         workbookFolderUri = getSharedPreferences("trackpense", MODE_PRIVATE)
             .getString("workbook_folder_uri", null)?.let(Uri::parse)
+        workbookFileUri = preferences.getString("workbook_file_uri", null)?.let(Uri::parse)
+        val existingWorkbookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                workbookFileUri = uri
+                workbookFolderUri = null
+                preferences.edit().remove("workbook_folder_uri").putString("workbook_file_uri", uri.toString()).apply()
+                workbookStatus = "Existing workbook selected. Importing your data…"
+                queueWorkbookSync()
+            }
+        }
         val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
                 workbookFolderUri = uri
+                workbookFileUri = null
                 getSharedPreferences("trackpense", MODE_PRIVATE).edit()
-                    .putString("workbook_folder_uri", uri.toString()).apply()
+                    .remove("workbook_file_uri").putString("workbook_folder_uri", uri.toString()).apply()
                 workbookStatus = "Folder selected. Preparing workbook…"
                 queueWorkbookSync()
             }
         }
-        lifecycleScope.launch {
-            val now = LocalDateTime.now().toString()
-            if (dao.allAccounts().isEmpty()) dao.insertAccount(AccountEntity(createdAt = now, updatedAt = now))
-        }
-        setContent {
+         setContent {
             var themeMode by remember { mutableStateOf("System") }
             val dark = when (themeMode) {
                 "Dark" -> true
@@ -162,7 +180,7 @@ class MainActivity : ComponentActivity() {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, { folderPicker.launch(workbookFolderUri) }, appLockEnabled) { enabled ->
+                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled) { enabled ->
                         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
                         if (enabled && !keyguard.isDeviceSecure) Toast.makeText(this@MainActivity, "Set a screen lock on your device first.", Toast.LENGTH_LONG).show()
                         else {
@@ -186,6 +204,7 @@ private fun TrackPenseApp(
     onDataChanged: () -> Unit,
     workbookStatus: String,
     onChooseFolder: () -> Unit,
+    onChooseExistingWorkbook: () -> Unit,
     appLockEnabled: Boolean,
     onAppLockChange: (Boolean) -> Unit
 ) {
@@ -314,12 +333,12 @@ private fun TrackPenseApp(
         AlertDialog(
             onDismissRequest = { showWorkbookSetup = false },
             title = { Text("Set up your Excel workbook") },
-            text = { Text("Choose a folder where TrackPense will create and keep your personal finance workbook updated. Your data remains on your device or the storage location you choose.") },
+            text = { Text("Create a fresh workbook, or connect an existing TrackPense workbook to restore your accounts and financial history when changing phones.") },
             confirmButton = {
-                Button(onClick = {
-                    showWorkbookSetup = false
-                    onChooseFolder()
-                }) { Text("Choose folder") }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showWorkbookSetup = false; onChooseFolder() }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
+                    OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth()) { Text("Use an existing workbook") }
+                }
             },
             dismissButton = { TextButton(onClick = { showWorkbookSetup = false }) { Text("Later") } }
         )
