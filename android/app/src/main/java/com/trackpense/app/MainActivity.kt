@@ -816,11 +816,35 @@ private fun TrackPenseApp(
             text = { Text("Create a fresh workbook, or connect an existing TrackPense workbook to restore your accounts and financial history when changing phones.") },
             confirmButton = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        showWorkbookSetup = false
-                        onChooseFolder()
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
-                    OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) { Text("Use an existing workbook", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+                    Button(
+                        onClick = {
+                            showWorkbookSetup = false
+                            onChooseFolder()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            contentColor = if (isSystemInDarkTheme()) Color.White else MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("Create a new workbook", color = if (isSystemInDarkTheme()) Color.White else MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "Use an existing workbook",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
             },
             dismissButton = { TextButton(onClick = { showWorkbookSetup = false }) { Text("Later") } }
