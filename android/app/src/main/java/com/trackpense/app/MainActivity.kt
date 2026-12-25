@@ -1,7 +1,10 @@
 package com.trackpense.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,14 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -49,47 +45,50 @@ private enum class AppTab(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
-    private var googleAccessToken: String? = null
-    private var driveStatus by mutableStateOf("Not connected")
+    private var workbookFolderUri: Uri? = null
+    private var workbookStatus by mutableStateOf("Choose a folder to create your Excel workbook.")
+    private var workbookSyncing = false
+    private val dao by lazy { TrackPenseDatabase.get(this).dao() }
 
-    private fun connectGoogleDrive() {
-        GoogleDriveAccess.requestAuthorization(
-            this,
-            onToken = { token ->
-                googleAccessToken = token
-                driveStatus = "Google account authorized"
-            },
-            onError = { message -> driveStatus = "Connection failed: $message" }
-        )
-    }
-
-    @Deprecated("Deprecated in Android, retained for the Google authorization resolution callback")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == GoogleDriveAccess.REQUEST_CODE) {
-            if (resultCode == RESULT_OK) {
-                val token = GoogleDriveAccess.tokenFromResult(this, data)
-                if (token.isNullOrBlank()) {
-                    driveStatus = "Authorization was not completed"
-                } else {
-                    googleAccessToken = token
-                    driveStatus = "Google account authorized"
-                }
-            } else {
-                driveStatus = "Google authorization cancelled"
-            }
+    private fun queueWorkbookSync() {
+        val folder = workbookFolderUri
+        if (folder == null) {
+            workbookStatus = "Choose a folder in Settings to enable workbook sync."
+            return
+        }
+        if (workbookSyncing) return
+        lifecycleScope.launch {
+            workbookSyncing = true
+            workbookStatus = "Syncing Excel workbook…"
+            val result = WorkbookSync.sync(this@MainActivity, folder, dao)
+            workbookStatus = result.fold(
+                onSuccess = { it.message },
+                onFailure = { "Workbook sync failed: ${it.message ?: "Check folder access."}" }
+            )
+            workbookSyncing = false
         }
     }
-    private fun queueSheetsSync() {
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-        val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(constraints).build()
-        WorkManager.getInstance(applicationContext).enqueueUniqueWork("trackpense-sheets-sync", ExistingWorkPolicy.REPLACE, request)
-    }
 
-    private val dao by lazy { TrackPenseDatabase.get(this).dao() }
+    override fun onResume() {
+        super.onResume()
+        if (workbookFolderUri != null) queueWorkbookSync()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        workbookFolderUri = getSharedPreferences("trackpense", MODE_PRIVATE)
+            .getString("workbook_folder_uri", null)?.let(Uri::parse)
+        val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+                workbookFolderUri = uri
+                getSharedPreferences("trackpense", MODE_PRIVATE).edit()
+                    .putString("workbook_folder_uri", uri.toString()).apply()
+                workbookStatus = "Folder selected. Preparing workbook…"
+                queueWorkbookSync()
+            }
+        }
         lifecycleScope.launch {
             val now = LocalDateTime.now().toString()
             if (dao.allAccounts().isEmpty()) dao.insertAccount(AccountEntity(createdAt = now, updatedAt = now))
@@ -110,7 +109,10 @@ class MainActivity : ComponentActivity() {
                 background = Cream, surface = Color.White, onSurface = Ink
             )
             MaterialTheme(colorScheme = colors) {
-                TrackPenseApp(dao, themeMode, { themeMode = it }, { queueSheetsSync() }, driveStatus, { connectGoogleDrive() })
+                TrackPenseApp(
+                    dao, themeMode, { themeMode = it }, { queueWorkbookSync() },
+                    workbookStatus, { folderPicker.launch(workbookFolderUri) }
+                )
             }
         }
     }
@@ -122,14 +124,14 @@ private fun TrackPenseApp(
     dao: TrackPenseDao,
     themeMode: String,
     onThemeChange: (String) -> Unit,
-    onTransactionSaved: () -> Unit
+    onDataChanged: () -> Unit,
+    workbookStatus: String,
+    onChooseFolder: () -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
     var showEntry by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showAsset by remember { mutableStateOf(false) }
-    var syncMessage by remember { mutableStateOf("") }
-    var syncing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
@@ -176,31 +178,20 @@ private fun TrackPenseApp(
         when (tab) {
             AppTab.HOME -> HomeScreen(
                 Modifier.padding(padding), income, expenses, investments, net, transactions,
-                onAdd = { showEntry = true }, syncMessage = syncMessage,
-                onSync = {
-                    if (!syncing) {
-                        syncing = true
-                        scope.launch {
-                            val transactionsToSync = dao.allTransactions()
-                            val syncAccounts = dao.allAccounts()
-                            val result = withContext(Dispatchers.IO) {
-                                SheetsSync.sync(syncAccounts, transactionsToSync)
-                            }
-                            syncMessage = result.getOrElse { "Sync failed: ${it.message}" }
-                            if (result.isSuccess && transactionsToSync.isNotEmpty()) dao.markSynced(transactionsToSync.map { it.transactionId })
-                            syncing = false
-                        }
-                    }
-                }, syncing = syncing
+                onAdd = { showEntry = true }, syncMessage = workbookStatus,
+                onSync = onDataChanged, syncing = false
             )
             AppTab.ACTIVITY -> ActivityScreen(Modifier.padding(padding), transactions)
             AppTab.ACCOUNTS -> AccountsScreen(
                 Modifier.padding(padding), accounts, transactions,
                 onAdd = { showAccount = true }
             )
-            AppTab.ASSETS -> AssetsScreen(Modifier.padding(padding), assets, { showAsset = true }) { asset -> scope.launch { dao.archiveAsset(asset.assetId, LocalDateTime.now().toString()) } }
+            AppTab.ASSETS -> AssetsScreen(Modifier.padding(padding), assets, { showAsset = true }) { asset -> scope.launch {
+                dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
+                onDataChanged()
+            } }
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
-            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, syncMessage, driveStatus, onConnectGoogleDrive)
+            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged)
         }
     }
 
@@ -218,7 +209,7 @@ private fun TrackPenseApp(
                     )
                 )
                 showEntry = false
-                onTransactionSaved()
+                onDataChanged()
                 refreshAccounts()
             }
         }
@@ -230,6 +221,7 @@ private fun TrackPenseApp(
                 val stamp = LocalDateTime.now().toString()
                 dao.insertAsset(AssetEntity(name = name, category = category, purchaseDate = purchaseDate, purchaseValue = purchaseValue, currentValue = currentValue, ownership = ownership, location = location, notes = notes, createdAt = stamp, updatedAt = stamp))
                 showAsset = false
+                onDataChanged()
             }
         }
     }
@@ -244,6 +236,7 @@ private fun TrackPenseApp(
                 ))
                 refreshAccounts()
                 showAccount = false
+                onDataChanged()
             }
         }
     }
@@ -591,7 +584,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, driveStatus: String, onConnectGoogleDrive: () -> Unit) {
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         item { PageHeader("Settings", "Make TrackPense work your way") }
         item {
@@ -621,16 +614,19 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CloudSync, null, tint = Green)
+                        Icon(Icons.Default.TableChart, null, tint = Green)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Google Sheets", fontWeight = FontWeight.SemiBold)
-                            Text("Connect your own Google Drive", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("Local Excel workbook", fontWeight = FontWeight.SemiBold)
+                            Text("Choose a folder on this device or a connected storage provider.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text(driveStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = onConnectGoogleDrive, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (driveStatus == "Google account authorized") "Reconnect Google Drive" else "Connect Google Drive")
+                    Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onChooseFolder, modifier = Modifier.fillMaxWidth()) {
+                        Text("Choose workbook folder")
+                    }
+                    OutlinedButton(onClick = onSyncWorkbook, modifier = Modifier.fillMaxWidth()) {
+                        Text("Sync workbook now")
                     }
                 }
             }
