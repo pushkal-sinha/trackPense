@@ -11,11 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Wallet
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,25 +28,29 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val Forest = Color(0xFF245B45)
-private val ForestDark = Color(0xFF173F31)
-private val Sage = Color(0xFFE5EEE7)
-private val Canvas = Color(0xFFF6F7F2)
+private val Green = Color(0xFF245B45)
+private val GreenDeep = Color(0xFF173F31)
+private val Sage = Color(0xFFE6EEE7)
+private val Cream = Color(0xFFF6F7F2)
 private val Ink = Color(0xFF202923)
 private val Muted = Color(0xFF778078)
-private val Coral = Color(0xFFB96550)
+private val Red = Color(0xFFB96550)
+private val Gold = Color(0xFFB28A43)
+
+private enum class AppTab(val label: String) {
+    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), INSIGHTS("Insights"), SETTINGS("Settings")
+}
 
 class MainActivity : ComponentActivity() {
     private fun queueSheetsSync() {
         val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(constraints).build()
-        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-            "trackpense-sheets-sync", ExistingWorkPolicy.REPLACE, request
-        )
+        WorkManager.getInstance(applicationContext).enqueueUniqueWork("trackpense-sheets-sync", ExistingWorkPolicy.REPLACE, request)
     }
 
     private val dao by lazy { TrackPenseDatabase.get(this).dao() }
@@ -59,21 +59,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             val now = LocalDateTime.now().toString()
-            if (dao.allAccounts().isEmpty()) dao.insertAccount(
-                AccountEntity(createdAt = now, updatedAt = now)
-            )
+            if (dao.allAccounts().isEmpty()) dao.insertAccount(AccountEntity(createdAt = now, updatedAt = now))
         }
         setContent {
-            val colors = lightColorScheme(
-                primary = Forest,
-                onPrimary = Color.White,
-                secondary = Color(0xFF789783),
-                background = Canvas,
-                surface = Color.White,
-                onSurface = Ink
+            var themeMode by remember { mutableStateOf("System") }
+            val dark = when (themeMode) {
+                "Dark" -> true
+                "Light" -> false
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            val colors = if (dark) darkColorScheme(
+                primary = Color(0xFF8DB9A0), secondary = Color(0xFFA7C5B1),
+                background = Color(0xFF101713), surface = Color(0xFF19231D),
+                onSurface = Color(0xFFE7EEE9), onBackground = Color(0xFFE7EEE9)
+            ) else lightColorScheme(
+                primary = Green, onPrimary = Color.White, secondary = Color(0xFF789783),
+                background = Cream, surface = Color.White, onSurface = Ink
             )
-            MaterialTheme(colorScheme = colors, typography = Typography()) {
-                TrackPenseScreen(dao, onTransactionSaved = { queueSheetsSync() })
+            MaterialTheme(colorScheme = colors) {
+                TrackPenseApp(dao, themeMode, { themeMode = it }, { queueSheetsSync() })
             }
         }
     }
@@ -81,301 +85,500 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackPenseScreen(dao: TrackPenseDao, onTransactionSaved: () -> Unit) {
+private fun TrackPenseApp(
+    dao: TrackPenseDao,
+    themeMode: String,
+    onThemeChange: (String) -> Unit,
+    onTransactionSaved: () -> Unit
+) {
+    var tab by remember { mutableStateOf(AppTab.HOME) }
+    var showEntry by remember { mutableStateOf(false) }
+    var showAccount by remember { mutableStateOf(false) }
+    var syncMessage by remember { mutableStateOf("") }
+    var syncing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
-    var amount by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf("expense") }
-    var note by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
 
-    val totalExpense = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
-    val totalIncome = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
-    val net = totalIncome - totalExpense
-    val money = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
-        currency = java.util.Currency.getInstance("INR")
-        maximumFractionDigits = 0
-    }
+    suspend fun refreshAccounts() { accounts = dao.allAccounts() }
+    LaunchedEffect(Unit) { refreshAccounts() }
+
+    val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
+    val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
+    val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
+    val net = income - expenses - investments
 
     Scaffold(
-        containerColor = Canvas,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("TrackPense", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = ForestDark)
-                        Text("Your money, in balance.", style = MaterialTheme.typography.labelSmall, color = Muted)
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
+                AppTab.values().forEach { item ->
+                    val icon = when (item) {
+                        AppTab.HOME -> Icons.Default.Home
+                        AppTab.ACTIVITY -> Icons.Default.ReceiptLong
+                        AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
+                        AppTab.INSIGHTS -> Icons.Default.BarChart
+                        AppTab.SETTINGS -> Icons.Default.Settings
                     }
-                },
-                actions = {
-                    IconButton(
-                        enabled = !busy,
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                val accounts = dao.allAccounts()
-                                val pending = dao.pendingTransactions()
-                                val result = SheetsSync.sync(accounts, pending)
-                                message = result.getOrElse { "Sync error: ${it.message}" }
-                                if (result.isSuccess && pending.isNotEmpty()) dao.markSynced(pending.map { it.transactionId })
-                                busy = false
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Sync now", tint = Forest)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas)
-            )
+                    NavigationBarItem(
+                        selected = tab == item,
+                        onClick = { tab = item },
+                        icon = { Icon(icon, contentDescription = item.label) },
+                        label = { Text(item.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            if (tab != AppTab.SETTINGS) {
+                FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
+                    Icon(Icons.Default.Add, contentDescription = "Add transaction")
+                }
+            }
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(26.dp),
-                        colors = CardDefaults.cardColors(containerColor = ForestDark),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(22.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(38.dp).background(Color.White.copy(alpha = 0.13f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Wallet, contentDescription = null, tint = Color.White)
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Text("TOTAL CASH FLOW", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            }
-                            Spacer(Modifier.height(18.dp))
-                            Text(money.format(net), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(5.dp))
-                            Text("Income minus expenses · All recorded transactions", color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(18.dp))
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
-                            Spacer(Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${transactions.size} transactions recorded", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
-                                Spacer(Modifier.weight(1f))
-                                Text("2026", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
-                            }
+        when (tab) {
+            AppTab.HOME -> HomeScreen(
+                Modifier.padding(padding), income, expenses, investments, net, transactions,
+                onAdd = { showEntry = true }, syncMessage = syncMessage,
+                onSync = {
+                    if (!syncing) {
+                        syncing = true
+                        scope.launch {
+                            val pending = dao.pendingTransactions()
+                            val result = SheetsSync.sync(dao.allAccounts(), pending)
+                            syncMessage = result.getOrElse { "Sync failed: ${it.message}" }
+                            if (result.isSuccess && pending.isNotEmpty()) dao.markSynced(pending.map { it.transactionId })
+                            syncing = false
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SummaryCard(
-                            modifier = Modifier.weight(1f),
-                            label = "Income",
-                            amount = money.format(totalIncome),
-                            icon = { Icon(Icons.Default.ArrowDownward, null, tint = Forest) },
-                            tint = Sage
-                        )
-                        SummaryCard(
-                            modifier = Modifier.weight(1f),
-                            label = "Expenses",
-                            amount = money.format(totalExpense),
-                            icon = { Icon(Icons.Default.ArrowUpward, null, tint = Coral) },
-                            tint = Color(0xFFF5E9E4)
-                        )
-                    }
-                }
-            }
+                }, syncing = syncing
+            )
+            AppTab.ACTIVITY -> ActivityScreen(Modifier.padding(padding), transactions)
+            AppTab.ACCOUNTS -> AccountsScreen(
+                Modifier.padding(padding), accounts, transactions,
+                onAdd = { showAccount = true }
+            )
+            AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
+            AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, syncMessage)
+        }
+    }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionHeading("Add a transaction", "Record money in or out")
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                            Row(Modifier.fillMaxWidth().background(Canvas, RoundedCornerShape(14.dp)).padding(4.dp)) {
-                                TransactionTypeButton("Expense", type == "expense", Modifier.weight(1f)) { type = "expense" }
-                                TransactionTypeButton("Income", type == "income", Modifier.weight(1f)) { type = "income" }
-                            }
-                            OutlinedTextField(
-                                value = amount,
-                                onValueChange = { amount = it },
-                                label = { Text("Amount") },
-                                prefix = { Text("₹ ") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = category,
-                                onValueChange = { category = it },
-                                label = { Text("Category (e.g. Food, Salary)") },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = note,
-                                onValueChange = { note = it },
-                                label = { Text("Note (optional)") },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                singleLine = true
-                            )
-                            Button(
-                                onClick = {
-                                    val value = amount.toDoubleOrNull()
-                                    if (value == null || value <= 0) {
-                                        message = "Enter a valid amount."
-                                        return@Button
-                                    }
-                                    scope.launch {
-                                        val now = LocalDateTime.now()
-                                        val iso = now.toString()
-                                        dao.insertTransaction(TransactionEntity(
-                                            transactionDate = now.toLocalDate().toString(),
-                                            transactionTime = now.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
-                                            createdAt = iso,
-                                            updatedAt = iso,
-                                            transactionType = type,
-                                            amount = value,
-                                            category = category.ifBlank { "Other" },
-                                            notes = note
-                                        ))
-                                        amount = ""
-                                        category = ""
-                                        note = ""
-                                        message = "Saved. Sync queued."
-                                        onTransactionSaved()
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                                shape = RoundedCornerShape(15.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Save transaction", fontWeight = FontWeight.SemiBold)
-                            }
-                            if (message.isNotBlank()) {
-                                Text(message, style = MaterialTheme.typography.bodySmall, color = Muted)
-                            }
-                        }
-                    }
-                }
+    if (showEntry) {
+        TransactionDialog(accounts, onDismiss = { showEntry = false }) { type, amount, category, account, target, note, date ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertTransaction(
+                    TransactionEntity(
+                        transactionDate = date,
+                        transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                        createdAt = stamp, updatedAt = stamp, transactionType = type,
+                        amount = amount, accountName = account, category = category,
+                        merchantOrPayee = category, notes = if (type == "transfer") "To: $target · $note" else note
+                    )
+                )
+                showEntry = false
+                onTransactionSaved()
+                refreshAccounts()
             }
+        }
+    }
 
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionHeading("Recent activity", "Your latest transactions")
-                    Spacer(Modifier.weight(1f))
-                    Text("${transactions.size}", color = Forest, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                }
-            }
-            if (transactions.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(26.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(Modifier.size(48.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Wallet, null, tint = Forest)
-                            }
-                            Text("Nothing here yet", fontWeight = FontWeight.SemiBold, color = Ink)
-                            Text("Your transactions will appear here after you add one.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            } else {
-                items(transactions.take(30), key = { it.transactionId }) { t ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                Modifier.size(42.dp).background(if (t.transactionType == "expense") Color(0xFFF5E9E4) else Sage, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    if (t.transactionType == "expense") Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-                                    contentDescription = null,
-                                    tint = if (t.transactionType == "expense") Coral else Forest
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(t.category, fontWeight = FontWeight.SemiBold, color = Ink)
-                                Text("${t.transactionDate} · ${t.notes.ifBlank { t.transactionType.replaceFirstChar { c -> c.uppercase() } }}", color = Muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text(
-                                (if (t.transactionType == "expense") "−" else "+") + money.format(t.amount),
-                                fontWeight = FontWeight.Bold,
-                                color = if (t.transactionType == "expense") Coral else Forest
-                            )
-                        }
-                    }
-                }
+    if (showAccount) {
+        AccountDialog(onDismiss = { showAccount = false }) { name, bank, opening ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertAccount(AccountEntity(
+                    accountId = java.util.UUID.randomUUID().toString(),
+                    accountName = name, institution = bank, accountType = "bank",
+                    openingBalance = opening, createdAt = stamp, updatedAt = stamp
+                ))
+                refreshAccounts()
+                showAccount = false
             }
         }
     }
 }
 
 @Composable
-private fun SummaryCard(
-    modifier: Modifier = Modifier,
-    label: String,
-    amount: String,
-    icon: @Composable () -> Unit,
-    tint: Color
-) {
-    Card(modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(34.dp).background(tint, CircleShape), contentAlignment = Alignment.Center) { icon() }
-            Text(label, color = Muted, style = MaterialTheme.typography.labelMedium)
-            Text(amount, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+private fun PageHeader(title: String, subtitle: String, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
         }
+        action?.invoke()
     }
 }
 
 @Composable
-private fun SectionHeading(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
-    }
-}
-
-@Composable
-private fun TransactionTypeButton(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+private fun HomeScreen(
+    modifier: Modifier, income: Double, expenses: Double, investments: Double, net: Double,
+    transactions: List<TransactionEntity>, onAdd: () -> Unit, syncMessage: String,
+    onSync: () -> Unit, syncing: Boolean
 ) {
-    TextButton(
-        onClick = onClick,
-        modifier = modifier,
-        colors = ButtonDefaults.textButtonColors(
-            containerColor = if (selected) Forest else Color.Transparent,
-            contentColor = if (selected) Color.White else Muted
-        ),
-        shape = RoundedCornerShape(11.dp)
+    val money = moneyFormat()
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text(label, fontWeight = FontWeight.SemiBold)
+        item {
+            PageHeader("Good day", "Here is your financial overview") {
+                IconButton(onClick = onSync, enabled = !syncing) {
+                    if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = Green)
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+                Column(Modifier.padding(22.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("TOTAL BALANCE", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color.White.copy(alpha = .8f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(money.format(net), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("Income less spending and investments", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(22.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = .18f))
+                    Spacer(Modifier.height(14.dp))
+                    Row {
+                        Column(Modifier.weight(1f)) {
+                            Text("INCOME", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+                            Text(money.format(income), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("EXPENSES", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+                            Text(money.format(expenses), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("Investments", money.format(investments), Icons.Default.TrendingUp, Gold, Modifier.weight(1f))
+                MetricCard("Transactions", transactions.size.toString(), Icons.Default.ReceiptLong, Green, Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Recent activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Your latest transactions", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = onAdd) { Text("Add new") }
+            }
+        }
+        if (transactions.isEmpty()) {
+            item { EmptyState("No transactions yet", "Tap the + button to record your first transaction.") }
+        } else {
+            items(transactions.take(5), key = { it.transactionId }) { TransactionRow(it) }
+        }
+        if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+@Composable
+private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, modifier: Modifier = Modifier) {
+    Card(modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(34.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+            }
+            Text(title, color = Muted, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>) {
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("All") }
+    val filtered = transactions.filter {
+        (filter == "All" || it.transactionType.equals(filter, true)) &&
+            (it.category.contains(query, true) || it.notes.contains(query, true) || it.accountName.contains(query, true))
+    }
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 18.dp)) {
+        PageHeader("Transactions", "Your complete money timeline")
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            query, { query = it }, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search transactions") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+            shape = RoundedCornerShape(15.dp), singleLine = true
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("All", "expense", "income", "investment", "transfer").forEach {
+                FilterChip(selected = filter.equals(it, true), onClick = { filter = it }, label = { Text(it.replaceFirstChar { c -> c.uppercase() }) })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (filtered.isEmpty()) EmptyState("No matching transactions", "Try another search or add a transaction.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 90.dp)) {
+            items(filtered, key = { it.transactionId }) { TransactionRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(t: TransactionEntity) {
+    val expense = t.transactionType == "expense"
+    val sign = when (t.transactionType) { "income" -> "+"; "expense" -> "−"; else -> "" }
+    val tint = when (t.transactionType) { "income" -> Green; "expense" -> Red; "investment" -> Gold; else -> Muted }
+    val icon = when (t.transactionType) {
+        "income" -> Icons.Default.ArrowDownward
+        "expense" -> Icons.Default.ArrowUpward
+        "investment" -> Icons.Default.TrendingUp
+        else -> Icons.Default.SwapHoriz
+    }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = tint)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(t.category, fontWeight = FontWeight.SemiBold)
+                Text("${t.transactionDate} · ${t.accountName}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (t.notes.isNotBlank()) Text(t.notes, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(sign + moneyFormat().format(t.amount), color = tint, fontWeight = FontWeight.Bold)
+                Text(t.transactionType.replaceFirstChar { c -> c.uppercase() }, color = Muted, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onAdd: () -> Unit) {
+    val money = moneyFormat()
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            PageHeader("Accounts", "Keep track of all your bank balances") {
+                FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add account") }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                    Text("TOTAL ACCOUNT BALANCE", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
+                    val total = accounts.sumOf { account ->
+                        account.openingBalance + transactions.filter { it.accountName == account.accountName }.sumOf {
+                            when (it.transactionType) { "income" -> it.amount; "expense", "investment" -> -it.amount; else -> 0.0 }
+                        }
+                    }
+                    Text(money.format(total), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (accounts.isEmpty()) item { EmptyState("No accounts added", "Add your bank or cash accounts to see balances.") }
+        items(accounts, key = { it.accountId }) { account ->
+            val movement = transactions.filter { it.accountName == account.accountName }.sumOf {
+                when (it.transactionType) { "income" -> it.amount; "expense", "investment" -> -it.amount; else -> 0.0 }
+            }
+            Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.AccountBalance, null, tint = Green)
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(account.accountName, fontWeight = FontWeight.SemiBold)
+                        Text(account.institution.ifBlank { account.accountType.replaceFirstChar { c -> c.uppercase() } }, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(money.format(account.openingBalance + movement), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        item { Text("Transfers between accounts are not yet reflected in balances.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double) {
+    val monthLabels = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    val currentYear = LocalDate.now().year
+    val monthly = monthLabels.indices.map { index ->
+        val month = "%04d-%02d".format(currentYear, index + 1)
+        transactions.filter { it.transactionDate.startsWith(month) }
+    }
+    val maxValue = (monthly.maxOfOrNull { list -> list.filter { it.transactionType == "expense" }.sumOf { it.amount } } ?: 0.0).coerceAtLeast(1.0)
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { PageHeader("Insights", "Understand where your money goes") }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("Income", moneyFormat().format(income), Icons.Default.ArrowDownward, Green, Modifier.weight(1f))
+                MetricCard("Expenses", moneyFormat().format(expenses), Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
+            }
+        }
+        item { MetricCard("Investments", moneyFormat().format(investments), Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Monthly expenses", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    monthLabels.forEachIndexed { index, label ->
+                        val value = monthly[index].filter { it.transactionType == "expense" }.sumOf { it.amount }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, modifier = Modifier.width(34.dp), color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Box(Modifier.weight(1f).height(9.dp).background(Cream, CircleShape)) {
+                                Box(Modifier.fillMaxWidth((value / maxValue).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
+                            }
+                            Text(moneyFormat().format(value), modifier = Modifier.width(88.dp), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Spending by category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val groups = transactions.filter { it.transactionType == "expense" }.groupBy { it.category }.mapValues { it.value.sumOf { t -> t.amount } }.toList().sortedByDescending { it.second }.take(6)
+                    if (groups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    groups.forEach { (category, amount) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(category, Modifier.weight(1f))
+                            Text(moneyFormat().format(amount), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        item { PageHeader("Settings", "Make TrackPense work your way") }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Palette, null, tint = Green)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Appearance", fontWeight = FontWeight.SemiBold)
+                            Text("Choose your preferred theme", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf("System", "Light", "Dark").forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = themeMode == mode,
+                                onClick = { onThemeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index, 3)
+                            ) { Text(mode) }
+                        }
+                    }
+                }
+            }
+        }
+        item { SettingsRow(Icons.Default.CloudSync, "Google Sheets", "Connect your own Google Drive spreadsheet", "Setup pending") }
+        item { SettingsRow(Icons.Default.Security, "Privacy & security", "App lock and encrypted backups", "Coming soon") }
+        item { SettingsRow(Icons.Default.Widgets, "Home screen widgets", "Quick balance and add transaction", "Coming soon") }
+        item { SettingsRow(Icons.Default.Info, "About TrackPense", "Your money, in balance.", "Version 0.1.0") }
+        if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, status: String) {
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Green)
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(status, color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.Inbox, null, tint = Green, modifier = Modifier.size(30.dp))
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun TransactionDialog(
+    accounts: List<AccountEntity>, onDismiss: () -> Unit,
+    onSave: (String, Double, String, String, String, String, String) -> Unit
+) {
+    var type by remember { mutableStateOf("expense") }
+    var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf(accounts.firstOrNull()?.accountName ?: "Cash") }
+    var target by remember { mutableStateOf(accounts.getOrNull(1)?.accountName ?: "") }
+    var note by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New transaction", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("expense", "income", "transfer", "investment").forEach { kind ->
+                        FilterChip(selected = type == kind, onClick = { type = kind }, label = { Text(kind.replaceFirstChar { c -> c.uppercase() }, style = MaterialTheme.typography.labelSmall) })
+                    }
+                }
+                OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                OutlinedTextField(category, { category = it }, label = { Text(if (type == "transfer") "Transfer description" else "Category / Name") }, singleLine = true)
+                OutlinedTextField(account, { account = it }, label = { Text(if (type == "transfer") "From account" else "Account") }, singleLine = true)
+                if (type == "transfer") OutlinedTextField(target, { target = it }, label = { Text("To account") }, singleLine = true)
+                OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
+                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val value = amount.toDoubleOrNull()
+                if (value != null && value > 0 && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                    onSave(type, value, category.ifBlank { type.replaceFirstChar { c -> c.uppercase() } }, account, target, note, date)
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, Double) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var bank by remember { mutableStateOf("") }
+    var opening by remember { mutableStateOf("0") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add account") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Account name") }, singleLine = true)
+                OutlinedTextField(bank, { bank = it }, label = { Text("Bank / institution") }, singleLine = true)
+                OutlinedTextField(opening, { opening = it }, label = { Text("Opening balance (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            }
+        },
+        confirmButton = {
+            Button(onClick = { val value = opening.toDoubleOrNull(); if (name.isNotBlank() && value != null) onSave(name, bank, value) }) { Text("Add account") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun moneyFormat(): NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
+    currency = java.util.Currency.getInstance("INR")
+    maximumFractionDigits = 0
 }
