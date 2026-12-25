@@ -720,7 +720,6 @@ private fun PageHeader(title: String, subtitle: String, action: (@Composable () 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     modifier: Modifier, income: Double, expenses: Double, investments: Double, net: Double,
@@ -738,7 +737,6 @@ private fun HomeScreen(
     var selectedAccountId by remember { mutableStateOf(preferences.getString("home_card_account_id", "") ?: "") }
     var accountMenuExpanded by remember { mutableStateOf(false) }
     var expenseVisible by remember { mutableStateOf(true) }
-    var refreshing by remember { mutableStateOf(false) }
     val money = moneyFormat()
     val currentMonthKey = LocalDate.now().toString().take(7)
     val monthTransactions = transactions.filter { it.transactionDate.startsWith(currentMonthKey) }
@@ -790,23 +788,7 @@ private fun HomeScreen(
         "income_expenses" -> "Income / Expenses · $currentMonthLabel"
         else -> currentMonthLabel
     }
-    PullToRefreshBox(
-        isRefreshing = refreshing || syncing,
-        onRefresh = {
-            if (!refreshing) {
-                refreshing = true
-                onSync()
-            }
-        },
-        modifier = modifier.fillMaxSize()
-    ) {
-        LaunchedEffect(refreshing, syncing) {
-            if (refreshing && !syncing) {
-                kotlinx.coroutines.delay(1200)
-                refreshing = false
-            }
-        }
-        LazyColumn(
+    LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -885,7 +867,6 @@ private fun HomeScreen(
             }
             if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
         }
-    }
     if (showCardSettings) {
         AlertDialog(
             onDismissRequest = { showCardSettings = false },
