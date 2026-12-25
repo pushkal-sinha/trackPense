@@ -544,7 +544,7 @@ private fun TrackPenseApp(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    AppTab.values().filterNot { it in listOf(AppTab.HOME, AppTab.INSIGHTS, AppTab.ACTIVITY) }.forEach { item ->
+                    AppTab.values().forEach { item ->
                         val selected = tab == item
                         Surface(
                             onClick = { tab = item },
