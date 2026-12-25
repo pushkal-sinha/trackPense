@@ -339,6 +339,7 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
