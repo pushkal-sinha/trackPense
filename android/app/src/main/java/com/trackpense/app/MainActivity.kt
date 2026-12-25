@@ -352,16 +352,13 @@ private fun TrackPenseApp(
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions)
-                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true })
-                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch {
-                                dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
-                                onDataChanged()
-                            } }
-                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }) { holding, value -> scope.launch {
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
+                            AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value -> scope.launch {
                                 dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged()
                             } }
-                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }) { debt, payment ->
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }) { debt, payment ->
                                 scope.launch {
                                     val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
                                     val stamp = LocalDateTime.now().toString()
@@ -636,9 +633,10 @@ private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.g
 }
 
 @Composable
-private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>) {
+private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, onDelete: (TransactionEntity) -> Unit) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
+    var deleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
     val filtered = transactions.filter {
         (filter == "All" || it.transactionType.equals(filter, true)) &&
             (it.category.contains(query, true) || it.notes.contains(query, true) || it.accountName.contains(query, true))
@@ -693,10 +691,19 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
                 contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
             ) {
                 items(filtered, key = { it.transactionId }) { transaction ->
-                    TransactionRow(transaction)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { TransactionRow(transaction) }
+                        IconButton(onClick = { deleteTarget = transaction }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete transaction", tint = Red) }
+                    }
                 }
             }
         }
+    }
+    deleteTarget?.let { transaction ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete transaction?") },
+            text = { Text("This permanently removes the transaction from your records. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { onDelete(transaction); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
 }
 
@@ -731,8 +738,9 @@ private fun TransactionRow(t: TransactionEntity) {
 }
 
 @Composable
-private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onAdd: () -> Unit) {
+private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, transactions: List<TransactionEntity>, onAdd: () -> Unit, onDelete: (AccountEntity) -> Unit) {
     val money = moneyFormat()
+    var deleteTarget by remember { mutableStateOf<AccountEntity?>(null) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             PageHeader("Accounts", "Keep track of all your bank balances") {
@@ -767,17 +775,27 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
                         Text(account.accountName, fontWeight = FontWeight.SemiBold)
                         Text(account.institution.ifBlank { account.accountType.replaceFirstChar { c -> c.uppercase() } }, color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(money.format(account.openingBalance + movement), fontWeight = FontWeight.Bold)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(money.format(account.openingBalance + movement), fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { deleteTarget = account }, modifier = Modifier.size(34.dp)) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete account", tint = Red, modifier = Modifier.size(19.dp)) }
+                    }
                 }
             }
         }
-        item { Text("Transfers between accounts are not yet reflected in balances.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+        item { Text("Deleting an account keeps its past transactions in your history.", color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+    deleteTarget?.let { account ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete account?") },
+            text = { Text("Remove this account? Past transactions will remain in your history.") },
+            confirmButton = { TextButton(onClick = { onDelete(account); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
 }
 
 @Composable
-private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, onAdd: () -> Unit, onUpdate: (InvestmentEntity, Double) -> Unit) {
+private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, onAdd: () -> Unit, onDelete: (InvestmentEntity) -> Unit, onUpdate: (InvestmentEntity, Double) -> Unit) {
     var selected by remember { mutableStateOf<InvestmentEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<InvestmentEntity?>(null) }
     val invested = holdings.sumOf { it.initialInvestedAmount }
     val current = holdings.sumOf { it.currentValue }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -794,12 +812,21 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
                     Text("Invested: " + moneyFormat().format(holding.initialInvestedAmount))
                     Text("Current: " + moneyFormat().format(holding.currentValue))
                     Text("P/L: " + moneyFormat().format(holding.currentValue - holding.initialInvestedAmount), color = if (holding.currentValue >= holding.initialInvestedAmount) Green else Red)
-                    TextButton(onClick = { selected = holding }) { Text("Update current value") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { selected = holding }) { Text("Update current value") }
+                        IconButton(onClick = { deleteTarget = holding }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete investment", tint = Red) }
+                    }
                 }
             }
         }
     }
     selected?.let { item -> UpdateHoldingValueDialog(item, { selected = null }) { value -> onUpdate(item, value); selected = null } }
+    deleteTarget?.let { holding ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete investment?") },
+            text = { Text("Permanently remove this investment and its valuation?") },
+            confirmButton = { TextButton(onClick = { onDelete(holding); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
 }
 
 @Composable
@@ -824,8 +851,9 @@ private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () ->
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value") }, text = { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }, confirmButton = { Button(onClick = { value.toDoubleOrNull()?.takeIf { it >= 0 }?.let(onSave) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
-private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, onAdd: () -> Unit, onRepay: (DebtEntity, Double) -> Unit) {
+private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, onAdd: () -> Unit, onDelete: (DebtEntity) -> Unit, onRepay: (DebtEntity, Double) -> Unit) {
     var selected by remember { mutableStateOf<DebtEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<DebtEntity?>(null) }
     val owe = debts.filter { it.direction == "I owe" }.sumOf { it.outstandingAmount }
     val owed = debts.filter { it.direction == "Owed to me" }.sumOf { it.outstandingAmount }
     val money = moneyFormat()
@@ -841,12 +869,21 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, onAdd: () -
                     Text("Original: " + money.format(debt.originalAmount) + if (debt.dueDate.isNotBlank()) " · Due " + debt.dueDate else "", color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (debt.interestRate > 0) Text("Interest: " + debt.interestRate + "%", color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (debt.notes.isNotBlank()) Text(debt.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { selected = debt }) { Text(if (debt.direction == "I owe") "Record repayment" else "Record received") } }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { selected = debt }) { Text(if (debt.direction == "I owe") "Record repayment" else "Record received") }
+                        IconButton(onClick = { deleteTarget = debt }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete debt", tint = Red) }
+                    }
                 }
             }
         }
     }
     selected?.let { debt -> DebtPaymentDialog(debt, onDismiss = { selected = null }) { amount -> onRepay(debt, amount); selected = null } }
+    deleteTarget?.let { debt ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete debt?") },
+            text = { Text("Remove this debt? Any repayment transactions already recorded will remain in transaction history.") },
+            confirmButton = { TextButton(onClick = { onDelete(debt); deleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
 }
 
 @Composable
