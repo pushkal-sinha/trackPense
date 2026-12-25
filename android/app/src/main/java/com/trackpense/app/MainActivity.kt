@@ -602,6 +602,33 @@ private fun TrackPenseApp(
         }
     }
 
+    if (!recurringCatchUpReady) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 32.dp), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                    CircularProgressIndicator(
+                        progress = { if (recurringCatchUpTotal > 0) recurringCatchUpProgress.toFloat() / recurringCatchUpTotal else 0f },
+                        modifier = Modifier.size(48.dp), strokeWidth = 4.dp
+                    )
+                    Text("Updating your finances", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (recurringCatchUpTotal > 0) "Adding missed recurring transactions so your balances and reports stay up to date."
+                        else recurringCatchUpMessage,
+                        color = Muted, style = MaterialTheme.typography.bodyMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    if (recurringCatchUpTotal > 0) {
+                        Text(recurringCatchUpProgress.toString() + " of " + recurringCatchUpTotal + " transactions", color = Green, style = MaterialTheme.typography.labelMedium)
+                        LinearProgressIndicator(
+                            progress = { recurringCatchUpProgress.toFloat() / recurringCatchUpTotal },
+                            modifier = Modifier.fillMaxWidth(), color = Green
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     if (showNavigationMenu && !tabletLayout) {
         AlertDialog(
             onDismissRequest = { showNavigationMenu = false },
