@@ -95,6 +95,9 @@ interface TrackPenseDao {
     @Query("SELECT * FROM assets WHERE isArchived = 0 ORDER BY name")
     fun observeAssets(): Flow<List<AssetEntity>>
 
+    @Query("SELECT * FROM assets ORDER BY name")
+    suspend fun allAssets(): List<AssetEntity>
+
     @Query("UPDATE assets SET isArchived = 1, updatedAt = :stamp WHERE assetId = :id")
     suspend fun archiveAsset(id: String, stamp: String)
 }
