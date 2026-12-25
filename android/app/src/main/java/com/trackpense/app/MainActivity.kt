@@ -929,12 +929,12 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
     }
    }
   }
-  deleteTarget?.let { asset ->
-   AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete asset?") },
-    text = { Text("Permanently remove this asset and its value from your records?") },
-    confirmButton = { TextButton(onClick = { onDelete(asset); deleteTarget = null }) { Text("Delete", color = Red) } },
-    dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
-  }
+ }
+ deleteTarget?.let { asset ->
+  AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete asset?") },
+   text = { Text("Permanently remove this asset and its value from your records?") },
+   confirmButton = { TextButton(onClick = { onDelete(asset); deleteTarget = null }) { Text("Delete", color = Red) } },
+   dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
  }
 }
 @OptIn(ExperimentalMaterial3Api::class)
