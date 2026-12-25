@@ -50,6 +50,14 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
+private fun accentColor(name: String): Color = when (name) {
+    "Blue" -> Color(0xFF3978D4)
+    "Purple" -> Color(0xFF8860C9)
+    "Amber" -> Color(0xFFC18425)
+    "Rose" -> Color(0xFFC45B78)
+    else -> Color(0xFF245B45)
+}
+
 private val Green @Composable get() = MaterialTheme.colorScheme.primary
 private val GreenDeep = Color(0xFF173F31)
 private val Sage @Composable get() = MaterialTheme.colorScheme.secondaryContainer
@@ -221,25 +229,27 @@ class MainActivity : ComponentActivity() {
         }
          setContent {
             var themeMode by remember { mutableStateOf(preferences.getString("theme_mode", "System") ?: "System") }
+            var accentName by remember { mutableStateOf(preferences.getString("accent_color", "Green") ?: "Green") }
+            val accent = accentColor(accentName)
             val dark = when (themeMode) {
                 "Dark" -> true
                 "Light" -> false
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
             val colors = if (dark) darkColorScheme(
-                primary = Color(0xFFA6D2B5), onPrimary = Color(0xFF102017),
-                secondary = Color(0xFFB8D4C1), onSecondary = Color(0xFF17251C),
-                primaryContainer = Color(0xFF294638), onPrimaryContainer = Color(0xFFD7EBDD),
-                secondaryContainer = Color(0xFF263B2F), onSecondaryContainer = Color(0xFFD6E7DA),
-                background = Color(0xFF101713), onBackground = Color(0xFFE7EEE9),
-                surface = Color(0xFF19231D), onSurface = Color(0xFFE7EEE9),
-                surfaceVariant = Color(0xFF26342C), onSurfaceVariant = Color(0xFFB6C5BA),
-                outline = Color(0xFF53675A), error = Color(0xFFFFB4A5)
+                primary = accent, onPrimary = Color.Black,
+                secondary = accent.copy(alpha = .82f), onSecondary = Color.Black,
+                primaryContainer = accent.copy(alpha = .24f), onPrimaryContainer = Color(0xFFF5F5F5),
+                secondaryContainer = Color(0xFF202020), onSecondaryContainer = Color(0xFFE8E8E8),
+                background = Color.Black, onBackground = Color(0xFFF2F2F2),
+                surface = Color(0xFF090909), onSurface = Color(0xFFF2F2F2),
+                surfaceVariant = Color(0xFF191919), onSurfaceVariant = Color(0xFFBDBDBD),
+                outline = Color(0xFF505050), error = Color(0xFFFF8A80)
             ) else lightColorScheme(
-                primary = Color(0xFF245B45), onPrimary = Color.White,
-                secondary = Color(0xFF789783), onSecondary = Color.White,
-                primaryContainer = Color(0xFFE0EBE2), onPrimaryContainer = Color(0xFF173F31),
-                secondaryContainer = Color(0xFFE6EEE7), onSecondaryContainer = Color(0xFF203A2C),
+                primary = accent, onPrimary = Color.White,
+                secondary = accent.copy(alpha = .78f), onSecondary = Color.White,
+                primaryContainer = accent.copy(alpha = .13f), onPrimaryContainer = Color(0xFF202923),
+                secondaryContainer = accent.copy(alpha = .10f), onSecondaryContainer = Color(0xFF203A2C),
                 background = Color(0xFFF6F7F2), onBackground = Color(0xFF202923),
                 surface = Color.White, onSurface = Color(0xFF202923),
                 surfaceVariant = Color(0xFFEBF0EA), onSurfaceVariant = Color(0xFF59665D),
@@ -249,7 +259,7 @@ class MainActivity : ComponentActivity() {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, themeMode, { themeMode = it; preferences.edit().putString("theme_mode", it).apply() }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
+                    TrackPenseApp(dao, themeMode, { themeMode = it; preferences.edit().putString("theme_mode", it).apply() }, accentName, { accentName = it; preferences.edit().putString("accent_color", it).apply() }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
                         resetInProgress = true
                         lifecycleScope.launch {
                             // Wait for any sync already in progress before clearing the database or workbook.
@@ -317,6 +327,8 @@ private fun TrackPenseApp(
     dao: TrackPenseDao,
     themeMode: String,
     onThemeChange: (String) -> Unit,
+    accentName: String,
+    onAccentChange: (String) -> Unit,
     onDataChanged: () -> Unit,
     workbookStatus: String,
     profileName: String,
@@ -600,7 +612,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
                                 resetSetupInProgress = true
                                 onResetAppData {
                                     resetSetupInProgress = true
@@ -670,7 +682,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
                                 resetSetupInProgress = true
                                 onResetAppData {
                                     resetSetupInProgress = true
@@ -2165,7 +2177,7 @@ private fun InsightLine(label: String, value: String) {
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit, profileName: String, onResetAppData: () -> Unit) {
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, accentName: String, onAccentChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit, profileName: String, onResetAppData: () -> Unit) {
     var showResetConfirmation by remember { mutableStateOf(false) }
     LazyColumn(
         modifier.fillMaxSize(),
@@ -2202,6 +2214,15 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Appearance", fontWeight = FontWeight.SemiBold)
                             Text("Choose how TrackPense looks", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text("Accent colour", style = MaterialTheme.typography.labelMedium, color = Muted)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf("Green", "Blue", "Purple", "Amber", "Rose").forEach { name ->
+                            val selected = accentName == name
+                            Surface(onClick = { onAccentChange(name) }, shape = CircleShape, color = accentColor(name), modifier = Modifier.weight(1f).aspectRatio(1f), border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface) else null) {
+                                Box(contentAlignment = Alignment.Center) { if (selected) Icon(Icons.Default.Check, contentDescription = "Selected $name accent", tint = Color.White) }
+                            }
                         }
                     }
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
