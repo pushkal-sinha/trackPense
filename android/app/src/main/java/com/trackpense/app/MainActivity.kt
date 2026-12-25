@@ -340,8 +340,7 @@ private fun TrackPenseApp(
     var showAsset by remember { mutableStateOf(false) }
     var showInvestment by remember { mutableStateOf(false) }
     var showDebt by remember { mutableStateOf(false) }
-    var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
-    var createWorkbookAfterWizard by remember { mutableStateOf(false) }
+    var showWorkbookSetup by remember { mutableStateOf(false) }
     var showSetupWizard by remember { mutableStateOf(false) }
     var resetSetupInProgress by remember { mutableStateOf(false) }
     var recurringCatchUpReady by remember { mutableStateOf(false) }
@@ -773,17 +772,13 @@ private fun TrackPenseApp(
             initialName = profileName,
             dao = dao,
             onNameSaved = onProfileNameChange,
+            onProfileSaved = {
+                if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true
+            },
             onAppLockChange = onAppLockChange,
             onComplete = {
                 showSetupWizard = false
-                if (resetSetupInProgress) {
-                    resetSetupInProgress = false
-                    showWorkbookSetup = true
-                }
-                if (createWorkbookAfterWizard) {
-                    createWorkbookAfterWizard = false
-                    onChooseFolder()
-                }
+                resetSetupInProgress = false
                 onDataChanged()
                 scope.launch { refreshAccounts() }
             }
@@ -799,17 +794,12 @@ private fun TrackPenseApp(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         showWorkbookSetup = false
-                        if (profileName.isBlank()) {
-                            createWorkbookAfterWizard = true
-                            showSetupWizard = true
-                        } else {
-                            onChooseFolder()
-                        }
+                        onChooseFolder()
                     }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
                     OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) { Text("Use an existing workbook", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
                 }
             },
-            dismissButton = { TextButton(onClick = { showWorkbookSetup = false; if (profileName.isBlank()) showSetupWizard = true }) { Text("Later") } }
+            dismissButton = { TextButton(onClick = { showWorkbookSetup = false }) { Text("Later") } }
         )
     }
 
@@ -2388,6 +2378,7 @@ private fun SetupWizard(
     initialName: String,
     dao: TrackPenseDao,
     onNameSaved: (String) -> Unit,
+    onProfileSaved: () -> Unit,
     onAppLockChange: (Boolean) -> Unit,
     onComplete: () -> Unit
 ) {
@@ -2508,7 +2499,7 @@ private fun SetupWizard(
                 Button(onClick = {
                     if (step == 0) {
                         if (name.isBlank()) message = "Your name is required."
-                        else { onNameSaved(name.trim()); step++; message = "" }
+                        else { onNameSaved(name.trim()); onProfileSaved(); step++; message = "" }
                     } else if (step < 4) { step++; message = "" }
                     else { onAppLockChange(enableLock); onComplete() }
                 }) { Text(if (step == 4) "Finish" else "Continue") }
