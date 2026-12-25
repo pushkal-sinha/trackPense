@@ -352,9 +352,11 @@ private fun TrackPenseApp(
                 ) {
                     Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
                         when (tab) {
-                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
-                                onSync = onDataChanged, syncing = false)
+                                onSync = onDataChanged, syncing = false,
+                                onDeleteTransaction = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } },
+                                onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
@@ -388,10 +390,12 @@ private fun TrackPenseApp(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
                         when (tab) {
-                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
-                                onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, onDelete = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                                onSync = onDataChanged, syncing = false,
+                                onDeleteTransaction = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } },
+                                onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
@@ -562,9 +566,13 @@ private fun PageHeader(title: String, subtitle: String, action: (@Composable () 
 @Composable
 private fun HomeScreen(
     modifier: Modifier, income: Double, expenses: Double, investments: Double, net: Double,
-    transactions: List<TransactionEntity>, onAdd: () -> Unit, syncMessage: String,
-    onSync: () -> Unit, syncing: Boolean
+    transactions: List<TransactionEntity>, accounts: List<AccountEntity>, onAdd: () -> Unit, syncMessage: String,
+    onSync: () -> Unit, syncing: Boolean,
+    onDeleteTransaction: (TransactionEntity) -> Unit,
+    onUpdateTransaction: (TransactionEntity) -> Unit
 ) {
+    var recentEditTarget by remember { mutableStateOf<TransactionEntity?>(null) }
+    var recentDeleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
     val money = moneyFormat()
     var expenseVisible by remember { mutableStateOf(true) }
     val currentMonthKey = LocalDate.now().toString().take(7)
@@ -631,9 +639,32 @@ private fun HomeScreen(
         if (transactions.isEmpty()) {
             item { EmptyState("No transactions yet", "Tap the + button to record your first transaction.") }
         } else {
-            items(transactions.take(5), key = { it.transactionId }) { TransactionRow(it) }
+            items(transactions.take(5), key = { it.transactionId }) { transaction -> SwipeTransactionRow(transaction, onDelete = { recentDeleteTarget = transaction }, onEdit = { recentEditTarget = transaction }) }
         }
         if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+    recentEditTarget?.let { transaction ->
+        TransactionDialog(accounts = accounts, onDismiss = { recentEditTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
+            onUpdateTransaction(transaction.copy(
+                transactionDate = date, transactionType = type, amount = amount, category = category,
+                merchantOrPayee = category,
+                accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId,
+                accountName = account,
+                notes = if (type == "transfer") "To: $target · $note" else note
+            ))
+            recentEditTarget = null
+        }
+    }
+    recentDeleteTarget?.let { transaction ->
+        AlertDialog(
+            onDismissRequest = { recentDeleteTarget = null },
+            title = { Text("Delete transaction?") },
+            text = { Text("This permanently removes the transaction from your records. This cannot be undone.") },
+            confirmButton = { TextButton(onClick = { onDeleteTransaction(transaction); recentDeleteTarget = null }) { Text("Delete", color = Red) } },
+            dismissButton = { TextButton(onClick = { recentDeleteTarget = null }) { Text("Cancel") } }
+        )
     }
 }
 
