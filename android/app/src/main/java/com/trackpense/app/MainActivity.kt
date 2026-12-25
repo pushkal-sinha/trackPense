@@ -213,6 +213,7 @@ private fun TrackPenseApp(
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
     var showNavigationMenu by remember { mutableStateOf(false) }
+    var tabletSidebarExpanded by remember { mutableStateOf(true) }
     var showEntry by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showAsset by remember { mutableStateOf(false) }
@@ -261,15 +262,17 @@ private fun TrackPenseApp(
         Row(Modifier.fillMaxSize().padding(padding)) {
             if (tabletLayout) {
                 Column(
-                    Modifier.width(252.dp).fillMaxHeight()
+                    Modifier.width(if (tabletSidebarExpanded) 252.dp else 76.dp).fillMaxHeight()
                         .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 14.dp, vertical = 20.dp)
+                        .padding(horizontal = if (tabletSidebarExpanded) 14.dp else 8.dp, vertical = 20.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = if (tabletSidebarExpanded) Alignment.Start else Alignment.CenterHorizontally
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = if (tabletSidebarExpanded) Arrangement.Start else Arrangement.Center
                     ) {
                         Box(
                             Modifier.size(42.dp).background(Sage, RoundedCornerShape(14.dp)),
@@ -277,20 +280,33 @@ private fun TrackPenseApp(
                         ) {
                             Icon(Icons.Default.AccountBalanceWallet, null, tint = Green)
                         }
-                        Spacer(Modifier.width(11.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("TrackPense", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text("Your workspace", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        if (tabletSidebarExpanded) {
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("TrackPense", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                Text("Your workspace", color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "SECTIONS",
-                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    IconButton(
+                        onClick = { tabletSidebarExpanded = !tabletSidebarExpanded },
+                        modifier = Modifier.align(if (tabletSidebarExpanded) Alignment.End else Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            if (tabletSidebarExpanded) Icons.Default.MenuOpen else Icons.Default.Menu,
+                            contentDescription = if (tabletSidebarExpanded) "Collapse sidebar" else "Expand sidebar",
+                            tint = Muted
+                        )
+                    }
+                    if (tabletSidebarExpanded) {
+                        Text(
+                            "SECTIONS",
+                            modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
+                            color = Muted,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     AppTab.values().forEach { item ->
                         val selected = tab == item
                         Surface(
@@ -300,24 +316,28 @@ private fun TrackPenseApp(
                             color = if (selected) Sage else Color.Transparent
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                Modifier.fillMaxWidth().padding(horizontal = if (tabletSidebarExpanded) 13.dp else 0.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = if (tabletSidebarExpanded) Arrangement.Start else Arrangement.Center
                             ) {
                                 Icon(
                                     tabIcon(item),
-                                    contentDescription = null,
+                                    contentDescription = item.label,
                                     tint = if (selected) Green else Muted,
                                     modifier = Modifier.size(21.dp)
                                 )
-                                Spacer(Modifier.width(13.dp))
-                                Text(
-                                    item.label,
-                                    modifier = Modifier.weight(1f),
-                                    color = if (selected) Green else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                )
-                                if (selected) {
-                                    Box(Modifier.size(6.dp).background(Green, CircleShape))
+                                if (tabletSidebarExpanded) {
+                                    Spacer(Modifier.width(13.dp))
+                                    Text(
+                                        item.label,
+                                        modifier = Modifier.weight(1f),
+                                        color = if (selected) Green else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    if (selected) {
+                                        Box(Modifier.size(6.dp).background(Green, CircleShape))
+                                    }
                                 }
                             }
                         }
