@@ -72,6 +72,17 @@ object WorkbookSync {
 
                 workbook.use { book ->
                     ensureSheets(book)
+                    val profileSheet = book.getSheet("Profile") ?: book.createSheet("Profile")
+                    val profileRow = profileSheet.getRow(0) ?: profileSheet.createRow(0)
+                    val storedName = profileRow.getCell(1)?.toString()?.trim().orEmpty()
+                    val profilePrefs = context.getSharedPreferences("trackpense", Context.MODE_PRIVATE)
+                    val localName = profilePrefs.getString("profile_name", "")?.trim().orEmpty()
+                    if (storedName.isNotBlank()) {
+                        profilePrefs.edit().putString("profile_name", storedName).apply()
+                    } else if (localName.isNotBlank()) {
+                        profileRow.createCell(0).setCellValue("User Name")
+                        profileRow.createCell(1).setCellValue(localName)
+                    }
                     val transactionSheet = book.getSheet("Transactions")
                     val accountSheet = book.getSheet("Accounts")
                     val transferSheet = book.getSheet("Transfers")
@@ -366,6 +377,9 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
                     ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","This workbook is linked to the TrackPense Android app."))
+                    val profileDataRow = book.getSheet("Profile").getRow(0) ?: book.getSheet("Profile").createRow(0)
+                    profileDataRow.createCell(0).setCellValue("User Name")
+                    profileDataRow.createCell(1).setCellValue(context.getSharedPreferences("trackpense", Context.MODE_PRIVATE).getString("profile_name", "") ?: "")
                     // A separate Assets tab is added without changing the existing report tabs.
                     val assetsSheet = book.getSheet("Assets") ?: book.createSheet("Assets")
                     ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
