@@ -69,8 +69,9 @@ private val Sage @Composable get() = MaterialTheme.colorScheme.secondaryContaine
 private val Cream @Composable get() = MaterialTheme.colorScheme.background
 private val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 private val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
-private val Red = Color(0xFFB96550)
-private val Gold = Color(0xFFB28A43)
+private val IncomeGreen = Color(0xFF2E9B62)
+private val Red = Color(0xFFD65353)
+private val Gold = Color(0xFFD6A329)
 private val TransferBlue = Color(0xFF3986D7)
 
 private fun blendCardColor(base: Color, accent: Color): Color = Color(
@@ -87,8 +88,8 @@ private fun cardSurfaceColor(): Color = blendCardColor(
 )
 
 @Composable
-private fun transactionTypeColor(type: String): Color = when (type) {
-    "income" -> Green
+private fun transactionTypeColor(type: String): Color = when (type.trim().lowercase(Locale.ROOT)) {
+    "income" -> IncomeGreen
     "expense" -> Red
     "investment" -> Gold
     "transfer" -> TransferBlue
