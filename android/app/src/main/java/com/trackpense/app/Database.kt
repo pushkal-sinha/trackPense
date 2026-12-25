@@ -118,11 +118,42 @@ data class DebtEntity(
 @Entity(tableName = "deleted_transactions")
 data class DeletedTransactionEntity(@PrimaryKey val transactionId: String, val deletedAt: String)
 
+@Entity(tableName = "recurring_transactions")
+data class RecurringTransactionEntity(
+    @PrimaryKey val recurringId: String = UUID.randomUUID().toString(),
+    val transactionType: String,
+    val amount: Double,
+    val currency: String = "INR",
+    val accountId: String = "default",
+    val accountName: String = "Cash",
+    val targetAccount: String = "",
+    val category: String = "Other",
+    val notes: String = "",
+    val startDate: String,
+    val nextDueDate: String,
+    val recurrenceDay: Int,
+    val isActive: Boolean = true,
+    val createdAt: String,
+    val updatedAt: String
+)
+
 @Entity(tableName = "deleted_accounts")
 data class DeletedAccountEntity(@PrimaryKey val accountId: String, val deletedAt: String)
 
 @Dao
 interface TrackPenseDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecurringTransaction(item: RecurringTransactionEntity)
+
+    @Query("SELECT * FROM recurring_transactions ORDER BY isActive DESC, nextDueDate")
+    fun observeRecurringTransactions(): Flow<List<RecurringTransactionEntity>>
+
+    @Query("SELECT * FROM recurring_transactions ORDER BY nextDueDate")
+    suspend fun allRecurringTransactions(): List<RecurringTransactionEntity>
+
+    @Query("DELETE FROM recurring_transactions WHERE recurringId = :id")
+    suspend fun deleteRecurringTransaction(id: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(item: TransactionEntity)
 
@@ -218,7 +249,7 @@ interface TrackPenseDao {
 
 @Database(
     entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class, DeletedAccountEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class TrackPenseDatabase : RoomDatabase() {
@@ -280,6 +311,11 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                 database.execSQL("CREATE TABLE IF NOT EXISTS deleted_accounts (accountId TEXT NOT NULL PRIMARY KEY, deletedAt TEXT NOT NULL)")
             }
         }
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS recurring_transactions (recurringId TEXT NOT NULL PRIMARY KEY, transactionType TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, accountId TEXT NOT NULL, accountName TEXT NOT NULL, targetAccount TEXT NOT NULL, category TEXT NOT NULL, notes TEXT NOT NULL, startDate TEXT NOT NULL, nextDueDate TEXT NOT NULL, recurrenceDay INTEGER NOT NULL, isActive INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)")
+            }
+        }
         @Volatile
         private var INSTANCE: TrackPenseDatabase? = null
 
@@ -289,7 +325,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrackPenseDatabase::class.java,
                     "trackpense.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
             }
     }
 }
