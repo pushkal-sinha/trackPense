@@ -374,6 +374,7 @@ private fun TrackPenseApp(
                         recurringCatchUpProgress++
                     }
                 }
+                onDataChanged()
             }
         } catch (error: Exception) {
             recurringCatchUpMessage = "A scheduled update could not be completed. It will be checked again next time."
@@ -521,7 +522,15 @@ private fun TrackPenseApp(
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { dao.insertRecurringTransaction(item.copy(isActive = !item.isActive, updatedAt = LocalDateTime.now().toString())) } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
+                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
+                                val activating = !item.isActive
+                                val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
+                                dao.insertRecurringTransaction(item.copy(
+                                    isActive = activating,
+                                    nextDueDate = if (activating) resumeDate.toString() else item.nextDueDate,
+                                    updatedAt = LocalDateTime.now().toString()
+                                ))
+                            } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
@@ -567,7 +576,15 @@ private fun TrackPenseApp(
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { dao.insertRecurringTransaction(item.copy(isActive = !item.isActive, updatedAt = LocalDateTime.now().toString())) } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
+                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
+                                val activating = !item.isActive
+                                val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
+                                dao.insertRecurringTransaction(item.copy(
+                                    isActive = activating,
+                                    nextDueDate = if (activating) resumeDate.toString() else item.nextDueDate,
+                                    updatedAt = LocalDateTime.now().toString()
+                                ))
+                            } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
@@ -783,6 +800,14 @@ private fun TrackPenseApp(
             }
         }
     }
+}
+
+private fun nextOccurrenceOnOrAfter(today: LocalDate, recurrenceDay: Int): LocalDate {
+    val month = YearMonth.from(today)
+    val candidate = month.atDay(recurrenceDay.coerceIn(1, month.lengthOfMonth()))
+    if (!candidate.isBefore(today)) return candidate
+    val nextMonth = month.plusMonths(1)
+    return nextMonth.atDay(recurrenceDay.coerceIn(1, nextMonth.lengthOfMonth()))
 }
 
 private fun nextMonthlyOccurrence(current: LocalDate, recurrenceDay: Int): LocalDate {
