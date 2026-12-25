@@ -248,7 +248,7 @@ interface TrackPenseDao {
 }
 
 @Database(
-    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class, DeletedAccountEntity::class],
+    entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class, DeletedAccountEntity::class, RecurringTransactionEntity::class],
     version = 9,
     exportSchema = false
 )
