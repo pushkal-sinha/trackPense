@@ -62,7 +62,8 @@ object WorkbookSync {
                 }
                 var file = if (isFile) DocumentFile.fromSingleUri(context, treeUri) else folder!!.findFile(FILE_NAME)
                 if (isFile) require(file != null && file!!.exists()) { "The selected workbook could not be found." }
-                val workbook = if (file == null) {
+                val isNewWorkbook = file == null
+                val workbook = if (isNewWorkbook) {
                     XSSFWorkbook().also { createTemplate(it) }
                 } else {
                     val input = context.contentResolver.openInputStream(file!!.uri)
@@ -87,6 +88,16 @@ object WorkbookSync {
                     val accountSheet = book.getSheet("Accounts")
                     val bankAccountSheet = requireNotNull(book.getSheet("Bank Account Master"))
                     val transferSheet = book.getSheet("Transfers")
+                    var importedTransactions = 0
+                    var importedAccounts = 0
+                    var importedAssets = 0
+                    var conflicts = 0
+                    val conflictIds = mutableSetOf<String>()
+
+                    // A newly created workbook is an export destination, never an import source.
+                    // Skipping import/conflict detection here prevents template metadata or mirrored
+                    // account tabs from being mistaken for concurrent edits to local records.
+                    if (!isNewWorkbook) {
                     val deletedAccountIds = dao.deletedAccountIds().toSet()
                     for (index in accountSheet.lastRowNum downTo 3) {
                         val row = accountSheet.getRow(index) ?: continue
@@ -354,6 +365,8 @@ object WorkbookSync {
                         }
                     }
 
+                    }
+
                     // Re-read after imports, then upsert all managed workbook tabs.
                     val accounts = dao.allAccounts()
                     val transactions = dao.allTransactions()
@@ -402,10 +415,21 @@ object WorkbookSync {
                     val output = context.contentResolver.openOutputStream(file!!.uri, "wt")
                         ?: error("Could not write the Excel workbook. Check folder permissions.")
                     output.use { book.write(it) }
+                    val diagnosticPrefs = context.getSharedPreferences("trackpense_sync_diagnostics", Context.MODE_PRIVATE)
+                    val conflictSummary = conflictIds.joinToString(",")
+                    diagnosticPrefs.edit()
+                        .putString("last_sync_at", LocalDateTime.now().toString())
+                        .putString("last_sync_mode", if (isNewWorkbook) "initial_export" else "two_way_sync")
+                        .putInt("last_conflict_count", conflicts)
+                        .putString("last_conflict_ids", conflictSummary)
+                        .putString("last_sync_message", if (isNewWorkbook) "New workbook initialized from local app data." else "Existing workbook synchronized.")
+                        .putBoolean("workbook_initialized", true)
+                        .apply()
                     WorkbookSyncResult(
                         importedTransactions, importedAccounts, importedAssets, conflicts,
-                        "Workbook updated · $importedTransactions transactions · $importedAccounts accounts · $importedAssets assets imported" +
-                            if (conflicts > 0) " · $conflicts conflicts need review" else ""
+                        (if (isNewWorkbook) "New workbook created and initialized from app data" else "Workbook updated") +
+                            " · ${transactions.size} transactions · ${accounts.size} accounts · ${assetsMaster.size} assets exported" +
+                            if (conflicts > 0) " · $conflicts conflicts need review (IDs: $conflictSummary)" else ""
                     )
                 }
             }
