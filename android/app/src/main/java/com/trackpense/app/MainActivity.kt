@@ -354,7 +354,7 @@ private fun TrackPenseApp(
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, onDelete = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
@@ -390,7 +390,7 @@ private fun TrackPenseApp(
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, onDelete = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
@@ -650,10 +650,11 @@ private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.g
 }
 
 @Composable
-private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, onDelete: (TransactionEntity) -> Unit) {
+private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, onDelete: (TransactionEntity) -> Unit, onUpdate: (TransactionEntity) -> Unit) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
     var deleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
+    var editingTarget by remember { mutableStateOf<TransactionEntity?>(null) }
     val filtered = transactions.filter {
         (filter == "All" || it.transactionType.equals(filter, true)) &&
             (it.category.contains(query, true) || it.notes.contains(query, true) || it.accountName.contains(query, true))
@@ -708,12 +709,15 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
                 contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp)
             ) {
                 items(filtered, key = { it.transactionId }) { transaction ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { TransactionRow(transaction) }
-                        IconButton(onClick = { deleteTarget = transaction }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete transaction", tint = Red) }
-                    }
+                    SwipeTransactionRow(transaction, onDelete = { deleteTarget = transaction }, onEdit = { editingTarget = transaction })
                 }
             }
+        }
+    }
+    editingTarget?.let { transaction ->
+        TransactionDialog(accounts = emptyList(), onDismiss = { editingTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
+            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
+            editingTarget = null
         }
     }
     deleteTarget?.let { transaction ->
@@ -721,6 +725,50 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
             text = { Text("This permanently removes the transaction from your records. This cannot be undone.") },
             confirmButton = { TextButton(onClick = { onDelete(transaction); deleteTarget = null }) { Text("Delete", color = Red) } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+private fun SwipeTransactionRow(transaction: TransactionEntity, onDelete: () -> Unit, onEdit: () -> Unit) {
+    var dragOffset by remember(transaction.transactionId) { mutableFloatStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val threshold = with(density) { 82.dp.toPx() }
+    Box(
+        Modifier.fillMaxWidth()
+            .background(if (dragOffset < 0f) Red.copy(alpha = .13f) else Green.copy(alpha = .13f), RoundedCornerShape(17.dp))
+            .pointerInput(transaction.transactionId) {
+                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragOffset = (dragOffset + amount).coerceIn(-threshold * 1.5f, threshold * 1.5f)
+                    },
+                    onDragEnd = {
+                        when {
+                            dragOffset <= -threshold -> onDelete()
+                            dragOffset >= threshold -> onEdit()
+                        }
+                        dragOffset = 0f
+                    }
+                )
+            }
+    ) {
+        Row(
+            Modifier.align(if (dragOffset < 0f) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (dragOffset >= 0f) {
+                Icon(Icons.Default.Edit, null, tint = Green)
+                Spacer(Modifier.width(6.dp))
+                Text("Update", color = Green, fontWeight = FontWeight.SemiBold)
+            } else {
+                Text("Delete", color = Red, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Default.DeleteOutline, null, tint = Red)
+            }
+        }
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(dragOffset.toInt(), 0) }) {
+            TransactionRow(transaction)
+        }
     }
 }
 
@@ -1447,16 +1495,17 @@ private fun EmptyState(title: String, subtitle: String) {
 @Composable
 private fun TransactionDialog(
     accounts: List<AccountEntity>, onDismiss: () -> Unit,
-    onSave: (String, Double, String, String, String, String, String) -> Unit
+    onSave: (String, Double, String, String, String, String, String) -> Unit,
+    initial: TransactionEntity? = null
 ) {
-    var type by remember { mutableStateOf("expense") }
-    var amount by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Food & Dining") }
+    var type by remember { mutableStateOf(initial?.transactionType ?: "expense") }
+    var amount by remember { mutableStateOf(initial?.amount?.toString() ?: "") }
+    var category by remember { mutableStateOf(initial?.category ?: "Food & Dining") }
     var customCategory by remember { mutableStateOf("") }
-    var account by remember { mutableStateOf(accounts.firstOrNull()?.accountName ?: "Cash") }
+    var account by remember { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName ?: "Cash") }
     var target by remember { mutableStateOf(accounts.getOrNull(1)?.accountName ?: "") }
-    var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var note by remember { mutableStateOf(initial?.notes ?: "") }
+    var date by remember { mutableStateOf(initial?.transactionDate ?: LocalDate.now().toString()) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
@@ -1478,8 +1527,8 @@ private fun TransactionDialog(
         shape = RoundedCornerShape(28.dp),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Add transaction", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Record money moving in or out", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(if (initial == null) "Add transaction" else "Update transaction", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(if (initial == null) "Record money moving in or out" else "Edit the transaction details", style = MaterialTheme.typography.bodySmall, color = Muted)
             }
         },
         text = {
@@ -1593,7 +1642,7 @@ private fun TransactionDialog(
         confirmButton = {
             Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank()) onSave(type, amount.toDouble(), resolvedCategory, account, target, note, date) },
                 enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
-                Text("Save transaction")
+                Text(if (initial == null) "Save transaction" else "Save changes")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
