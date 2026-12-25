@@ -402,7 +402,7 @@ private fun TrackPenseApp(
                                     onDataChanged()
                                 }
                             }
-                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments)
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
                         }
                     }
@@ -492,7 +492,9 @@ private fun TrackPenseApp(
         AddInvestmentDialog(onDismiss = { showInvestment = false }) { name, category, initial, current ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                dao.insertInvestment(InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, createdAt = stamp, updatedAt = stamp))
+                val holding = InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, createdAt = stamp, updatedAt = stamp)
+                dao.insertInvestment(holding)
+                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = current, createdAt = stamp))
                 showInvestment = false
                 onDataChanged()
             }
@@ -502,7 +504,9 @@ private fun TrackPenseApp(
         AddDebtDialog(onDismiss = { showDebt = false }) { title, direction, person, amount, start, due, rate, notes ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                dao.insertDebt(DebtEntity(title = title, direction = direction, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp))
+                val debt = DebtEntity(title = title, direction = direction, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp)
+                dao.insertDebt(debt)
+                dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = start, outstandingAmount = amount, createdAt = stamp))
                 showDebt = false
                 onDataChanged()
             }
