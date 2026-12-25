@@ -2553,7 +2553,7 @@ private fun TransactionDialog(
     var account by remember { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName ?: "Cash") }
     var externalTransfer by remember { mutableStateOf(initial?.notes?.contains("· External ·") == true) }
     var target by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter("To: ")?.substringBefore(" · ") ?: accounts.getOrNull(1)?.accountName ?: "") }
-    var note by remember { mutableStateOf(initial?.notes ?: "") }
+    var note by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter(" · ", "") ?: initial?.notes.orEmpty()) }
     var date by remember { mutableStateOf(initial?.transactionDate ?: LocalDate.now().toString()) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
