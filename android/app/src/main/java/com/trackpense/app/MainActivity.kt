@@ -1161,10 +1161,57 @@ private fun TransactionDialog(
         },
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("expense", "income", "transfer", "investment").forEach { kind ->
-                        FilterChip(selected = type == kind, onClick = { type = kind }, label = { Text(kind.replaceFirstChar { c -> c.uppercase() }, style = MaterialTheme.typography.labelSmall) })
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(
+                        listOf("expense", "income"),
+                        listOf("transfer", "investment")
+                    ).forEach { rowKinds ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowKinds.forEach { kind ->
+                                val selected = type == kind
+                                val label = when (kind) {
+                                    "expense" -> "Expense"
+                                    "income" -> "Income"
+                                    "transfer" -> "Transfer"
+                                    else -> "Investment"
+                                }
+                                val icon = when (kind) {
+                                    "expense" -> Icons.Default.ArrowUpward
+                                    "income" -> Icons.Default.ArrowDownward
+                                    "transfer" -> Icons.Default.SwapHoriz
+                                    else -> Icons.Default.TrendingUp
+                                }
+                                Surface(
+                                    onClick = { type = kind },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (selected) 1.dp else 0.dp,
+                                        color = if (selected) Green.copy(alpha = .45f) else Color.Transparent
+                                    )
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 11.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(icon, contentDescription = null, tint = if (selected) Green else Muted, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(label, color = if (selected) Green else MaterialTheme.colorScheme.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
                     }
+                }
+                if (type == "investment") {
+                    Text(
+                        "Investment contribution",
+                        color = Green,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Sage.copy(alpha = .72f))) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
