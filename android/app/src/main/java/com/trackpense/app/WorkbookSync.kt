@@ -265,6 +265,7 @@ object WorkbookSync {
                         val old = localAssets[id]
                         if (changed && old != null && old.updatedAt > stamp) {
                             conflicts++
+                            conflictIds.add(id)
                             continue
                         }
                         if (old == null || changed) {
