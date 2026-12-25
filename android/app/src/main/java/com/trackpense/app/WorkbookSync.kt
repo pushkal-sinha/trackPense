@@ -406,7 +406,7 @@ object WorkbookSync {
     private fun writeTransfers(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
-        items.forEach { item ->
+        items.filterNot { it.transactionId in conflicts }.forEach { item ->
             val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
             val target = Regex("To:\\s*(.*?)\\s*(?:·|$)").find(item.notes)?.groupValues?.getOrNull(1).orEmpty()
             row.text(0,item.transactionDate); row.text(1,item.accountName); row.text(2,target); row.num(3,item.amount)
