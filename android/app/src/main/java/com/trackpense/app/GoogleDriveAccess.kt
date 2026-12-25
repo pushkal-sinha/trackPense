@@ -3,7 +3,7 @@ package com.trackpense.app
 import android.app.Activity
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.auth.api.identity.Scope
+import com.google.android.gms.common.api.Scope
 
 /**
  * Per-user Google Drive authorization. Access tokens are kept in memory only;
