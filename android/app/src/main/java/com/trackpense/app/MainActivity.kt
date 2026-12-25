@@ -352,7 +352,7 @@ private fun TrackPenseApp(
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } } { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value -> scope.launch {
@@ -379,16 +379,16 @@ private fun TrackPenseApp(
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions)
-                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch {
                                 dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
                                 onDataChanged()
                             } }
-                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }) { holding, value -> scope.launch {
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value -> scope.launch {
                                 dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged()
                             } }
-                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }) { debt, payment ->
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }) { debt, payment ->
                                 scope.launch {
                                     val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
                                     val stamp = LocalDateTime.now().toString()
@@ -911,8 +911,9 @@ private fun DebtPaymentDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (debt.direction == "I owe") "Record repayment" else "Record amount received") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Outstanding: " + moneyFormat().format(debt.outstandingAmount)); OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) } }, confirmButton = { Button(onClick = { amount.toDoubleOrNull()?.takeIf { it > 0 && it <= debt.outstandingAmount }?.let(onSave) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
-private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: () -> Unit, onArchive: (AssetEntity) -> Unit) {
+private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: () -> Unit, onDelete: (AssetEntity) -> Unit) {
  val total = assets.sumOf { it.currentValue }
+ var deleteTarget by remember { mutableStateOf<AssetEntity?>(null) }
  LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
   item { PageHeader("Assets", "Track everything you own") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add asset") } } }
   item { MetricCard("Total asset value", moneyFormat().format(total), Icons.Default.Inventory2, Green, Modifier.fillMaxWidth()) }
@@ -927,9 +928,15 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
      if (asset.purchaseValue > 0) Text("Purchase value: " + moneyFormat().format(asset.purchaseValue), color = Muted, style = MaterialTheme.typography.bodySmall)
      if (asset.location.isNotBlank()) Text("Location: " + asset.location, color = Muted, style = MaterialTheme.typography.bodySmall)
      if (asset.notes.isNotBlank()) Text(asset.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
-     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { onArchive(asset) }) { Text("Archive") } }
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { IconButton(onClick = { deleteTarget = asset }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete asset", tint = Red) } }
     }
    }
+  }
+  deleteTarget?.let { asset ->
+   AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete asset?") },
+    text = { Text("Permanently remove this asset and its value from your records?") },
+    confirmButton = { TextButton(onClick = { onDelete(asset); deleteTarget = null }) { Text("Delete", color = Red) } },
+    dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
   }
  }
 }
