@@ -96,7 +96,7 @@ private fun transactionTypeColor(type: String): Color = when (type) {
 }
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), ACTIVITY("Activity"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
+    HOME("Home"), INSIGHTS("Analytics"), ACTIVITY("Activity"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), SETTINGS("Settings")
 }
 
 private fun categoryIcon(category: String) = when (category.lowercase()) {
