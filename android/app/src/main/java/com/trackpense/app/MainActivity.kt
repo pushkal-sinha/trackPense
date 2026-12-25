@@ -1001,8 +1001,17 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text("TOTAL ACCOUNT BALANCE", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
                     val total = accounts.sumOf { account ->
-                        account.openingBalance + transactions.filter { it.accountName == account.accountName }.sumOf {
-                            when (it.transactionType) { "income" -> it.amount; "expense", "investment" -> -it.amount; else -> 0.0 }
+                        account.openingBalance + transactions.sumOf { transaction ->
+                            when {
+                                transaction.accountName == account.accountName -> when (transaction.transactionType) {
+                                    "income" -> transaction.amount
+                                    "expense", "investment" -> -transaction.amount
+                                    "transfer" -> -transaction.amount
+                                    else -> 0.0
+                                }
+                                transaction.transactionType == "transfer" && transferDestination(transaction.notes) == account.accountName -> transaction.amount
+                                else -> 0.0
+                            }
                         }
                     }
                     Text(money.format(total), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -1011,8 +1020,17 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
         }
         if (accounts.isEmpty()) item { EmptyState("No accounts added", "Add your bank or cash accounts to see balances.") }
         items(accounts, key = { it.accountId }) { account ->
-            val movement = transactions.filter { it.accountName == account.accountName }.sumOf {
-                when (it.transactionType) { "income" -> it.amount; "expense", "investment" -> -it.amount; else -> 0.0 }
+            val movement = transactions.sumOf { transaction ->
+                when {
+                    transaction.accountName == account.accountName -> when (transaction.transactionType) {
+                        "income" -> transaction.amount
+                        "expense", "investment" -> -transaction.amount
+                        "transfer" -> -transaction.amount
+                        else -> 0.0
+                    }
+                    transaction.transactionType == "transfer" && transferDestination(transaction.notes) == account.accountName -> transaction.amount
+                    else -> 0.0
+                }
             }
             Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2104,6 +2122,9 @@ private fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, Double
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+private fun transferDestination(notes: String): String =
+    Regex("To:\\s*(.*?)\\s*(?:·|$)").find(notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
 
 private fun moneyFormat(): NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
     currency = java.util.Currency.getInstance("INR")
