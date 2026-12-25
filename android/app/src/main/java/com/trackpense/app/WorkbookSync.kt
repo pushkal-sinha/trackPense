@@ -52,19 +52,21 @@ object WorkbookSync {
     private const val FILE_NAME = "TrackPense Finance Tracker.xlsx"
     private val formatter = DataFormatter()
 
-    suspend fun sync(context: Context, treeUri: Uri, dao: TrackPenseDao): Result<WorkbookSyncResult> =
+    suspend fun sync(context: Context, treeUri: Uri, dao: TrackPenseDao, isFile: Boolean = false): Result<WorkbookSyncResult> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val folder = DocumentFile.fromTreeUri(context, treeUri)
-                    ?: error("The selected folder is no longer available. Select it again in Settings.")
-                require(folder.isDirectory) { "The selected location is not a folder." }
-
-                var file = folder.findFile(FILE_NAME)
+                val folder = if (isFile) null else DocumentFile.fromTreeUri(context, treeUri)
+                if (!isFile) {
+                    requireNotNull(folder) { "The selected folder is no longer available. Select it again in Settings." }
+                    require(folder.isDirectory) { "The selected location is not a folder." }
+                }
+                var file = if (isFile) DocumentFile.fromSingleUri(context, treeUri) else folder!!.findFile(FILE_NAME)
+                if (isFile) require(file != null && file!!.exists()) { "The selected workbook could not be found." }
                 val workbook = if (file == null) {
                     XSSFWorkbook().also { createTemplate(it) }
                 } else {
-                    val input = context.contentResolver.openInputStream(file.uri)
-                        ?: error("Could not read the Excel workbook. Check folder access.")
+                    val input = context.contentResolver.openInputStream(file!!.uri)
+                        ?: error("Could not read the Excel workbook. Check file access.")
                     input.use { WorkbookFactory.create(it) }
                 }
 
@@ -355,7 +357,7 @@ object WorkbookSync {
                     writeDebts(book.getSheet("Debts"), dao.allDebts())
 
                     if (file == null) {
-                        file = folder.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
+                        file = folder!!.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
                             ?: error("Could not create the Excel workbook in the selected folder.")
                     }
                     val output = context.contentResolver.openOutputStream(file!!.uri, "wt")
