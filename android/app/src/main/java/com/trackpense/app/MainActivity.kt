@@ -218,7 +218,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val preferences = getSharedPreferences("trackpense", MODE_PRIVATE)
         appLockEnabled = preferences.getBoolean("app_lock_enabled", false)
         profileName = preferences.getString("profile_name", "") ?: ""
@@ -1184,7 +1183,7 @@ private fun HomeScreen(
     var cardMode by remember { mutableStateOf(preferences.getString("home_card_mode", "expenses") ?: "expenses") }
     var selectedAccountId by remember { mutableStateOf(preferences.getString("home_card_account_id", "") ?: "") }
     var accountMenuExpanded by remember { mutableStateOf(false) }
-    var expenseVisible by remember { mutableStateOf(true) }
+    var expenseVisible by remember { mutableStateOf(preferences.getBoolean("home_card_value_visible", false)) }
     val money = moneyFormat()
     val currentMonthKey = LocalDate.now().toString().take(7)
     val monthTransactions = transactions.filter { it.transactionDate.startsWith(currentMonthKey) }
@@ -1311,16 +1310,17 @@ private fun HomeScreen(
                             IconButton(onClick = { showCardSettings = true }) {
                                 Icon(Icons.Default.Tune, contentDescription = "Customise home card", tint = Color.White.copy(alpha = .9f))
                             }
-                            if (cardMode != "income_expenses") {
-                                IconButton(onClick = { expenseVisible = !expenseVisible }) {
-                                    Icon(if (expenseVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                        contentDescription = if (expenseVisible) "Hide amount" else "Show amount",
-                                        tint = Color.White.copy(alpha = .88f))
-                                }
+                            IconButton(onClick = {
+                                expenseVisible = !expenseVisible
+                                preferences.edit().putBoolean("home_card_value_visible", expenseVisible).apply()
+                            }) {
+                                Icon(if (expenseVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (expenseVisible) "Hide amount" else "Show amount",
+                                    tint = Color.White.copy(alpha = .88f))
                             }
                         }
                         Text(
-                            if (!expenseVisible && cardMode != "income_expenses") "₹ ••••••"
+                            if (!expenseVisible) "₹ ••••••"
                             else if (cardMode == "income_expenses") "Income  ${money.format(currentMonthIncome)}\nExpenses  ${money.format(currentMonthExpenses)}"
                             else cardValue,
                             color = Color.White, style = if (cardMode == "income_expenses") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
