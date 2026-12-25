@@ -1504,7 +1504,7 @@ private fun TransactionDialog(
     var category by remember { mutableStateOf(initial?.category ?: "Food & Dining") }
     var customCategory by remember { mutableStateOf("") }
     var account by remember { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName ?: "Cash") }
-    var target by remember { mutableStateOf(accounts.getOrNull(1)?.accountName ?: "") }
+    var target by remember { mutableStateOf(initial?.notes?.substringAfter("To: ")?.substringBefore(" · ")?.takeIf { it != initial.notes } ?: accounts.getOrNull(1)?.accountName ?: "") }
     var note by remember { mutableStateOf(initial?.notes ?: "") }
     var date by remember { mutableStateOf(initial?.transactionDate ?: LocalDate.now().toString()) }
     var categoryExpanded by remember { mutableStateOf(false) }
@@ -1517,7 +1517,7 @@ private fun TransactionDialog(
         "transfer" -> listOf("Account Transfer", "Other")
         else -> listOf("Food & Dining", "Groceries", "Shopping", "Housing & Rent", "Utilities", "Transport", "Fuel", "Healthcare", "Education", "Entertainment", "Travel", "Personal Care", "Insurance", "EMI & Loan", "Family", "Gifts & Donations", "Taxes", "Fees & Charges", "Other")
     }
-    LaunchedEffect(type) { category = categories.first(); customCategory = "" }
+    LaunchedEffect(type) { if (type != initial?.transactionType) { category = categories.first(); customCategory = "" } }
     val resolvedCategory = if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
     val validDate = runCatching { LocalDate.parse(date) }.isSuccess
