@@ -239,10 +239,14 @@ private fun TrackPenseApp(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (!tabletLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+                windowInsets = WindowInsets.navigationBars
+            ) {
                 NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
                 NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
-                NavigationBarItem(selected = showNavigationMenu || tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "All sections") }, label = { Text("More") })
+                NavigationBarItem(selected = showNavigationMenu || tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "All sections") }, label = { Text(if (tabletLayout) "Sections" else "More") })
             }
         },
         floatingActionButton = {
@@ -254,12 +258,7 @@ private fun TrackPenseApp(
         }
     ) { padding ->
         Row(Modifier.fillMaxSize()) {
-            if (tabletLayout) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationRailItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") }, alwaysShowLabel = true)
-                NavigationRailItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") }, alwaysShowLabel = true)
-                NavigationRailItem(selected = showNavigationMenu || tab !in listOf(AppTab.HOME, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "All sections") }, label = { Text("Menu") }, alwaysShowLabel = true)
-            }
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
         when (tab) {
             AppTab.HOME -> HomeScreen(
@@ -335,15 +334,20 @@ private fun TrackPenseApp(
                         }
                     }
                 } else {
-                    Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 440.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
                         AppTab.values().forEach { item ->
                             val selected = tab == item
                             Surface(
                                 onClick = { tab = item; showNavigationMenu = false },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f)
                             ) {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
                                         Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
                                     }
