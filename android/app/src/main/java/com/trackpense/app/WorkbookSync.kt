@@ -85,6 +85,7 @@ object WorkbookSync {
                     }
                     val transactionSheet = book.getSheet("Transactions")
                     val accountSheet = book.getSheet("Accounts")
+                    val bankAccountSheet = requireNotNull(book.getSheet("Bank Account Master"))
                     val transferSheet = book.getSheet("Transfers")
                     val deletedAccountIds = dao.deletedAccountIds().toSet()
                     for (index in accountSheet.lastRowNum downTo 3) {
@@ -118,7 +119,7 @@ object WorkbookSync {
                     val conflictIds = mutableSetOf<String>()
 
                     // Read account rows from both account master tabs. IDs keep mirrored rows aligned.
-                    listOf(accountSheet, book.getSheet("Bank Account Master")).distinct().forEach { sourceSheet ->
+                    listOf(accountSheet, bankAccountSheet).distinct().forEach { sourceSheet ->
                         for (rowIndex in 3..sourceSheet.lastRowNum) {
                             val row = sourceSheet.getRow(rowIndex) ?: continue
                             val name = row.string(0)
@@ -361,7 +362,7 @@ object WorkbookSync {
                     val assetsMaster = dao.allAssets()
                     val recurringMaster = dao.allRecurringTransactions()
                     writeAccounts(accountSheet, accounts, conflictIds)
-                    writeAccounts(book.getSheet("Bank Account Master"), accounts, conflictIds)
+                    writeAccounts(bankAccountSheet, accounts, conflictIds)
                     writeTransactions(transactionSheet, transactions, conflictIds)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
