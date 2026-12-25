@@ -905,7 +905,24 @@ private fun RecurringTransactionDialog(
     var typeExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
     val validDate = runCatching { LocalDate.parse(date); true }.getOrDefault(false)
+    if (showDatePicker) {
+        val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
+        val pickerState = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = initialDate.toEpochDay() * 86_400_000L
+        )
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis -> date = LocalDate.ofEpochDay(millis / 86_400_000L).toString() }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) { androidx.compose.material3.DatePicker(state = pickerState) }
+    }
     val validAmount = amount.toDoubleOrNull()?.let { it > 0.0 } == true
     val validAccount = accounts.any { it.accountName == account } && (type != "transfer" || (target.isNotBlank() && target != account))
     AlertDialog(
@@ -937,7 +954,17 @@ private fun RecurringTransactionDialog(
                         }
                     }
                 }
-                OutlinedTextField(date, { date = it }, label = { Text("First transaction date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), isError = !validDate)
+                OutlinedTextField(
+                    value = runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("dd MMM yyyy")) }.getOrDefault(date),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("First transaction date") },
+                    trailingIcon = { IconButton(onClick = { showDatePicker = true }) { Icon(Icons.Default.CalendarMonth, "Choose start date", tint = Green) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    isError = !validDate
+                )
                 OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), maxLines = 2)
                 Text(if (initial == null) "Repeats monthly on this date. Shorter months use their final day." else "Edits affect future occurrences only. Existing transactions remain unchanged.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
