@@ -510,52 +510,52 @@ object WorkbookSync {
 
     private fun applyWorkbookStyling(book: Workbook) {
         val titleStyle = book.createCellStyle().apply {
-            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.DARK_BLUE.index
+            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.DARK_BLUE.index)
             setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
-            alignment = org.apache.poi.ss.usermodel.HorizontalAlignment.LEFT
-            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
-            setFont(book.createFont().apply { bold = true; fontHeightInPoints = 16; color = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index })
+            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.LEFT)
+            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(16); setColor(org.apache.poi.ss.usermodel.IndexedColors.WHITE.index) })
         }
         val subtitleStyle = book.createCellStyle().apply {
-            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.LIGHT_CORNFLOWER_BLUE.index
-            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
-            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
-            setFont(book.createFont().apply { italic = true; fontHeightInPoints = 10; color = org.apache.poi.ss.usermodel.IndexedColors.GREY_80_PERCENT.index })
+            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.LIGHT_CORNFLOWER_BLUE.index)
+            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setItalic(true); setFontHeightInPoints(10); setColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_80_PERCENT.index) })
         }
         val headerStyle = book.createCellStyle().apply {
-            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.TEAL.index
-            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
-            alignment = org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER
-            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
-            wrapText = true
-            setFont(book.createFont().apply { bold = true; color = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index; fontHeightInPoints = 10 })
-            borderBottom = org.apache.poi.ss.usermodel.BorderStyle.MEDIUM
+            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.TEAL.index)
+            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER)
+            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setWrapText(true)
+            setFont(book.createFont().apply { setBold(true); setColor(org.apache.poi.ss.usermodel.IndexedColors.WHITE.index); setFontHeightInPoints(10) })
+            setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.MEDIUM)
         }
         val bodyStyle = book.createCellStyle().apply {
-            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
-            borderBottom = org.apache.poi.ss.usermodel.BorderStyle.HAIR
-            setFont(book.createFont().apply { fontHeightInPoints = 10 })
+            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.HAIR)
+            setFont(book.createFont().apply { setFontHeightInPoints(10) })
         }
         val alternateStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
-            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.PALE_BLUE.index
-            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
+            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.PALE_BLUE.index)
+            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
         }
         val moneyStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
-            dataFormat = book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00")
+            setDataFormat(book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00"))
         }
         val moneyAlternateStyle = book.createCellStyle().apply {
             cloneStyleFrom(alternateStyle)
-            dataFormat = book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00")
+            setDataFormat(book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00"))
         }
         val numberStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
-            dataFormat = book.createDataFormat().getFormat("#,##0.00")
+            setDataFormat(book.createDataFormat().getFormat("#,##0.00"))
         }
         val numberAlternateStyle = book.createCellStyle().apply {
             cloneStyleFrom(alternateStyle)
-            dataFormat = book.createDataFormat().getFormat("#,##0.00")
+            setDataFormat(book.createDataFormat().getFormat("#,##0.00"))
         }
         val moneyWords = listOf("amount","balance","income","expense","contribution","redemption","value","savings","worth","outstanding","purchase","total","fee")
         for (sheetIndex in 0 until book.numberOfSheets) {
