@@ -188,7 +188,24 @@ class MainActivity : ComponentActivity() {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled) { enabled ->
+                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, {
+                        lifecycleScope.launch {
+                            TrackPenseDatabase.get(this@MainActivity).clearAllTables()
+                            runCatching {
+                                workbookFolderUri?.let { contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                                workbookFileUri?.let { contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                            }
+                            workbookFolderUri = null
+                            workbookFileUri = null
+                            preferences.edit().clear().apply()
+                            profileName = ""
+                            appLockEnabled = false
+                            appUnlocked = true
+                            workbookStatus = "Choose a folder to create your Excel workbook."
+                            themeMode = "System"
+                            Toast.makeText(this@MainActivity, "App data reset. Set up TrackPense again.", Toast.LENGTH_LONG).show()
+                        }
+                    }) { enabled ->
                         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
                         if (enabled && !keyguard.isDeviceSecure) Toast.makeText(this@MainActivity, "Set a screen lock on your device first.", Toast.LENGTH_LONG).show()
                         else {
