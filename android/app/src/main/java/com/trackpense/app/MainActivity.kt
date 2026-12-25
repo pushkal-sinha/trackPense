@@ -363,7 +363,7 @@ private fun TrackPenseApp(
             }
         }
     ) { padding ->
-        Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Sage.copy(alpha = 0.18f), Sage.copy(alpha = 0.06f), Color.Transparent), endY = 560f)).padding(padding)) {
+        Row(Modifier.fillMaxSize().padding(padding)) {
             if (tabletLayout) {
                 Column(
                     Modifier.width(if (tabletSidebarExpanded) 252.dp else 76.dp).fillMaxHeight()
