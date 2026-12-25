@@ -70,7 +70,7 @@ interface TrackPenseDao {
 
 @Database(entities = [TransactionEntity::class, AccountEntity::class], version = 1, exportSchema = false)
 abstract class TrackPenseDatabase : RoomDatabase() {
-    abstract fun dao(): TrackPenseDao()
+    abstract fun dao(): TrackPenseDao
     companion object {
         @Volatile private var INSTANCE: TrackPenseDatabase? = null
         fun get(context: Context): TrackPenseDatabase =
