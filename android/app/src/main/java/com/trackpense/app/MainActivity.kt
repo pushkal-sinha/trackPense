@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
                         onSuccess = { it.message },
                         onFailure = { "Workbook sync failed: ${it.message ?: "Check workbook access."}" }
                     )
+                    if (result.isSuccess) profileName = getSharedPreferences("trackpense", MODE_PRIVATE).getString("profile_name", "") ?: ""
                     if (result.isSuccess && dao.allAccounts().isEmpty()) {
                         val now = LocalDateTime.now().toString()
                         dao.insertAccount(AccountEntity(createdAt = now, updatedAt = now))
@@ -396,7 +397,7 @@ private fun TrackPenseApp(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 1200.dp).fillMaxWidth()) {
                         when (tab) {
-                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts,
+                            AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, profileName,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
@@ -422,7 +423,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName)
                         }
                     }
                 }
