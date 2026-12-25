@@ -80,21 +80,23 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                 }
                 ACTION_TARGET -> {
                     val choices = accounts.filter { it.accountId != accounts[accountIndex.coerceIn(accounts.indices)].accountId }
-                    if (choices.isNotEmpty()) targetIndex = (targetIndex + intent.getIntExtra(EXTRA_DELTA, 1) + choices.size) % choices.size
+                    val destinationCount = choices.size + 1 // Last option is an external account.
+                    targetIndex = (targetIndex + intent.getIntExtra(EXTRA_DELTA, 1) + destinationCount) % destinationCount
                 }
                 ACTION_SAVE -> {
                     val value = amount.toDoubleOrNull()
                     val account = accounts[accountIndex.coerceIn(accounts.indices)]
                     val targets = accounts.filter { it.accountId != account.accountId }
+                    val externalSelected = targetIndex == targets.size
                     val target = targets.getOrNull(targetIndex.coerceIn(0, (targets.size - 1).coerceAtLeast(0)))
                     if (value == null || value <= 0.0) message = "Enter a valid amount"
-                    else if (type == "transfer" && target == null) message = "Add another account in TrackPense first"
+                    else if (type == "transfer" && target == null && !externalSelected) message = "Choose a transfer destination"
                     else {
                         val stamp = LocalDateTime.now().toString()
                         val selectedCategory = categories[categoryIndex.coerceIn(categories.indices)]
                         val holdings = if (type == "investment") dao.allInvestments() else emptyList()
                         val holding = holdings.firstOrNull { it.name.equals(selectedCategory, true) || it.category.equals(selectedCategory, true) }
-                        val notes = if (type == "transfer") "To: ${target!!.accountName}" else ""
+                        val notes = if (type == "transfer" && externalSelected) "To: External account · External · " else if (type == "transfer") "To: ${target!!.accountName} · " else ""
                         dao.insertTransaction(TransactionEntity(
                             transactionId = UUID.randomUUID().toString(),
                             transactionDate = runCatching { LocalDate.parse(date).toString() }.getOrDefault(LocalDate.now().toString()),
@@ -147,7 +149,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         val accountIndex = prefs.getInt("${key}_account", 0).coerceIn(accounts.indices)
         val account = accounts[accountIndex]
         val targets = accounts.filter { it.accountId != account.accountId }
-        val targetIndex = prefs.getInt("${key}_target", 0).coerceIn(0, (targets.size - 1).coerceAtLeast(0))
+        val targetIndex = prefs.getInt("${key}_target", 0).coerceIn(0, targets.size)
         val date = runCatching { LocalDate.parse(prefs.getString("${key}_date", LocalDate.now().toString())) }.getOrDefault(LocalDate.now())
         val views = RemoteViews(context.packageName, R.layout.widget_add_transaction)
         // Keep the home-screen widget in step with the accent selected in app Settings.
@@ -190,9 +192,10 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_amount, if (amount.isBlank()) "₹ 0" else "₹ $amount")
         views.setTextViewText(R.id.widget_category, categories[categoryIndex])
         views.setTextViewText(R.id.widget_account, account.accountName)
-        views.setTextViewText(R.id.widget_target, targets.getOrNull(targetIndex)?.accountName ?: "Choose another account")
-        views.setTextViewText(R.id.widget_target_label, if (type == "transfer") "TO ACCOUNT" else "DATE")
-        views.setTextViewText(R.id.widget_target, if (type == "transfer") targets.getOrNull(targetIndex)?.accountName ?: "Add another account" else date.format(DateTimeFormatter.ofPattern("dd MMM yyyy")))
+        views.setTextViewText(R.id.widget_target_label, if (type == "transfer") "TO ACCOUNT / EXTERNAL" else "DATE")
+        views.setTextViewText(R.id.widget_target, if (type == "transfer") {
+            if (targetIndex == targets.size) "External account" else targets.getOrNull(targetIndex)?.accountName ?: "External account"
+        } else date.format(DateTimeFormatter.ofPattern("dd MMM yyyy")))
         views.setTextViewText(R.id.widget_status, transientMessage.ifBlank { prefs.getString("${key}_message", "").orEmpty() })
         views.setInt(R.id.widget_expense, "setBackgroundResource", if (type == "expense") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
         views.setInt(R.id.widget_income, "setBackgroundResource", if (type == "income") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
