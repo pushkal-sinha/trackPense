@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, {
+                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
                         lifecycleScope.launch {
                             TrackPenseDatabase.get(this@MainActivity).clearAllTables()
                             runCatching {
@@ -204,6 +204,7 @@ class MainActivity : ComponentActivity() {
                             workbookStatus = "Choose a folder to create your Excel workbook."
                             themeMode = "System"
                             Toast.makeText(this@MainActivity, "App data reset. Set up TrackPense again.", Toast.LENGTH_LONG).show()
+                            onResetComplete()
                         }
                     }) { enabled ->
                         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
@@ -233,7 +234,7 @@ private fun TrackPenseApp(
     onChooseFolder: () -> Unit,
     onChooseExistingWorkbook: () -> Unit,
     appLockEnabled: Boolean,
-    onResetAppData: () -> Unit,
+    onResetAppData: (() -> Unit) -> Unit,
     onAppLockChange: (Boolean) -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
@@ -414,9 +415,11 @@ private fun TrackPenseApp(
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
                                 resetSetupInProgress = true
-                                onResetAppData()
-                                showWorkbookSetup = false
-                                showSetupWizard = true
+                                onResetAppData {
+                                    resetSetupInProgress = true
+                                    showWorkbookSetup = false
+                                    showSetupWizard = true
+                                }
                             })
                         }
                     }
