@@ -37,13 +37,13 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
             }
             return
         }
-        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        val action = intent.action ?: return
+        val action = intent.action
         if (action !in setOf(ACTION_TYPE, ACTION_DIGIT, ACTION_CATEGORY, ACTION_ACCOUNT, ACTION_DATE, ACTION_TARGET, ACTION_SAVE)) {
             super.onReceive(context, intent)
             return
         }
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
