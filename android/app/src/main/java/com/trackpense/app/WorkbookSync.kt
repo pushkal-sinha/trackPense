@@ -418,6 +418,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
@@ -431,11 +432,11 @@ object WorkbookSync {
     }
 
     private fun ensureSheets(book: Workbook) {
-        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
+        val names = listOf("Start Here","Dashboard","Accounts","Bank Account Master","Transactions","Transfers","Investments","Debts",
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets","Investment Valuations","Debt History")
         names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
@@ -443,6 +444,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
         ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
         book.getSheet("Accounts").setColumnHidden(7, true); book.getSheet("Accounts").setColumnHidden(8, true); book.getSheet("Accounts").setColumnHidden(9, true)
+        book.getSheet("Bank Account Master").setColumnHidden(7, true); book.getSheet("Bank Account Master").setColumnHidden(8, true); book.getSheet("Bank Account Master").setColumnHidden(9, true)
         listOf(14,15,16,18).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
         listOf(7,8,9).forEach { book.getSheet("Transfers").setColumnHidden(it, true) }
         listOf(11,12,13,14).forEach { book.getSheet("Investments").setColumnHidden(it, true) }
