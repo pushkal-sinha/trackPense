@@ -792,6 +792,166 @@ private fun nextMonthlyOccurrence(current: LocalDate, recurrenceDay: Int): Local
     return month.atDay(recurrenceDay.coerceIn(1, month.lengthOfMonth()))
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecurringScreen(
+    modifier: Modifier,
+    schedules: List<RecurringTransactionEntity>,
+    accounts: List<AccountEntity>,
+    onSave: (RecurringTransactionEntity) -> Unit,
+    onToggle: (RecurringTransactionEntity) -> Unit,
+    onDelete: (RecurringTransactionEntity) -> Unit
+) {
+    var editing by remember { mutableStateOf<RecurringTransactionEntity?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<RecurringTransactionEntity?>(null) }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item {
+            PageHeader("Recurring transactions", "Automate monthly expenses, income, investments and transfers") {
+                IconButton(onClick = { editing = null; showEditor = true }) { Icon(Icons.Default.AddCircle, "Add recurring transaction", tint = Green) }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Autorenew, null, tint = Green)
+                    Spacer(Modifier.width(11.dp))
+                    Text("Missed dates are filled in the next time you open TrackPense. Changes apply to future entries; past transactions stay unchanged.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+        }
+        if (schedules.isEmpty()) item { EmptyState("No recurring transactions", "Set up a monthly SIP, salary, rent, EMI or any other repeating transaction.") }
+        items(schedules, key = { it.recurringId }) { item ->
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(item.category), null, tint = Green) }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(item.category, fontWeight = FontWeight.SemiBold)
+                            Text(item.transactionType.replaceFirstChar { it.uppercase() } + " · " + item.accountName, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(moneyFormat().format(item.amount), fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val nextLabel = runCatching { LocalDate.parse(item.nextDueDate).format(DateTimeFormatter.ofPattern("dd MMM yyyy")) }.getOrDefault(item.nextDueDate)
+                        Text("Next: " + nextLabel, modifier = Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text(if (item.isActive) "Active" else "Paused", color = if (item.isActive) Green else Muted, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        TextButton(onClick = { editing = item; showEditor = true }) { Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Edit") }
+                        TextButton(onClick = { onToggle(item) }) { Icon(if (item.isActive) Icons.Default.Pause else Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(if (item.isActive) "Pause" else "Resume") }
+                        TextButton(onClick = { deleteTarget = item }, colors = ButtonDefaults.textButtonColors(contentColor = Red)) { Icon(Icons.Default.DeleteOutline, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Delete") }
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) {
+        RecurringTransactionDialog(accounts, editing, onDismiss = { showEditor = false }) { updated ->
+            onSave(updated)
+            showEditor = false
+        }
+    }
+    deleteTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete recurring transaction?") },
+            text = { Text("Transactions already created will remain in your activity. Only future automatic entries will stop.") },
+            confirmButton = { TextButton(onClick = { onDelete(item); deleteTarget = null }, colors = ButtonDefaults.textButtonColors(contentColor = Red)) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecurringTransactionDialog(
+    accounts: List<AccountEntity>,
+    initial: RecurringTransactionEntity?,
+    onDismiss: () -> Unit,
+    onSave: (RecurringTransactionEntity) -> Unit
+) {
+    var type by remember(initial?.recurringId) { mutableStateOf(initial?.transactionType ?: "expense") }
+    var amount by remember(initial?.recurringId) { mutableStateOf(initial?.amount?.toString() ?: "") }
+    var category by remember(initial?.recurringId) { mutableStateOf(initial?.category ?: "") }
+    var account by remember(initial?.recurringId) { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName.orEmpty()) }
+    var target by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount ?: accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()) }
+    var date by remember(initial?.recurringId) { mutableStateOf(initial?.startDate ?: LocalDate.now().toString()) }
+    var note by remember(initial?.recurringId) { mutableStateOf(initial?.notes ?: "") }
+    var typeExpanded by remember { mutableStateOf(false) }
+    var accountExpanded by remember { mutableStateOf(false) }
+    var targetExpanded by remember { mutableStateOf(false) }
+    val validDate = runCatching { LocalDate.parse(date); true }.getOrDefault(false)
+    val validAmount = amount.toDoubleOrNull()?.let { it > 0.0 } == true
+    val validAccount = accounts.any { it.accountName == account } && (type != "transfer" || (target.isNotBlank() && target != account))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "New recurring transaction" else "Edit recurring transaction") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
+                    OutlinedTextField(type.replaceFirstChar { it.uppercase() }, {}, readOnly = true, label = { Text("Transaction type") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
+                        listOf("expense", "income", "investment", "transfer").forEach { value ->
+                            DropdownMenuItem(text = { Text(value.replaceFirstChar { it.uppercase() }) }, onClick = { type = value; typeExpanded = false })
+                        }
+                    }
+                }
+                OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                OutlinedTextField(category, { category = it }, label = { Text("Category / description") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
+                    OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
+                        accounts.forEach { a -> DropdownMenuItem(text = { Text(a.accountName) }, onClick = { account = a.accountName; accountExpanded = false }) }
+                    }
+                }
+                if (type == "transfer") {
+                    ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
+                        OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                        ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
+                            accounts.filter { it.accountName != account }.forEach { a -> DropdownMenuItem(text = { Text(a.accountName) }, onClick = { target = a.accountName; targetExpanded = false }) }
+                        }
+                    }
+                }
+                OutlinedTextField(date, { date = it }, label = { Text("First transaction date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), isError = !validDate)
+                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), maxLines = 2)
+                Text(if (initial == null) "Repeats monthly on this date. Shorter months use their final day." else "Edits affect future occurrences only. Existing transactions remain unchanged.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = validAmount && category.isNotBlank() && validDate && validAccount,
+                onClick = {
+                    val stamp = LocalDateTime.now().toString()
+                    val start = LocalDate.parse(date)
+                    val old = initial
+                    val nextDate = if (old == null) start else maxOf(LocalDate.parse(old.nextDueDate), start)
+                    onSave(RecurringTransactionEntity(
+                        recurringId = old?.recurringId ?: UUID.randomUUID().toString(),
+                        transactionType = type,
+                        amount = amount.toDouble(),
+                        accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: "default",
+                        accountName = account,
+                        targetAccount = if (type == "transfer") target else "",
+                        category = category.trim(),
+                        notes = note.trim(),
+                        startDate = if (old == null) start.toString() else old.startDate,
+                        nextDueDate = nextDate.toString(),
+                        recurrenceDay = if (old == null) start.dayOfMonth else old.recurrenceDay,
+                        isActive = old?.isActive ?: true,
+                        createdAt = old?.createdAt ?: stamp,
+                        updatedAt = stamp
+                    ))
+                },
+                shape = RoundedCornerShape(13.dp)
+            ) { Text(if (initial == null) "Create schedule" else "Save changes") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = MaterialTheme.colorScheme.surface
+    )
+}
+
 @Composable
 private fun PageHeader(title: String, subtitle: String, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
