@@ -552,6 +552,11 @@ private fun HomeScreen(
 ) {
     val money = moneyFormat()
     var expenseVisible by remember { mutableStateOf(true) }
+    val currentMonthKey = LocalDate.now().toString().take(7)
+    val currentMonthExpenses = transactions.filter {
+        it.transactionType == "expense" && it.transactionDate.startsWith(currentMonthKey)
+    }.sumOf { it.amount }
+    val currentMonthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
@@ -574,8 +579,8 @@ private fun HomeScreen(
                         }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("TOTAL EXPENSES", color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Across all recorded transactions", color = Color.White.copy(alpha = .58f), style = MaterialTheme.typography.labelSmall)
+                            Text("THIS MONTH'S EXPENSES", color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text(currentMonthLabel, color = Color.White.copy(alpha = .58f), style = MaterialTheme.typography.labelSmall)
                         }
                         IconButton(onClick = { expenseVisible = !expenseVisible }) {
                             Icon(if (expenseVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
@@ -583,7 +588,7 @@ private fun HomeScreen(
                                 tint = Color.White.copy(alpha = .88f))
                         }
                     }
-                    Text(if (expenseVisible) money.format(expenses) else "₹ ••••••",
+                    Text(if (expenseVisible) money.format(currentMonthExpenses) else "₹ ••••••",
                         color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.ArrowUpward, null, tint = Color(0xFFFFC2AE), modifier = Modifier.size(16.dp))
