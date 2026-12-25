@@ -117,53 +117,38 @@ object WorkbookSync {
                     var conflicts = 0
                     val conflictIds = mutableSetOf<String>()
 
-                    // Read account rows. Row 3 is the header in the supplied workbook.
-                    for (rowIndex in 3..accountSheet.lastRowNum) {
-                        val row = accountSheet.getRow(rowIndex) ?: continue
-                        val name = row.string(0)
-                        if (name.isBlank()) continue
-                        val id = row.string(7).ifBlank { localAccounts.values.firstOrNull { it.accountName.equals(name, true) }?.accountId ?: UUID.randomUUID().toString() }
-                        if (id in deletedAccountIds) {
-                            accountSheet.removeRow(row)
-                            continue
-                        }
-                        val stamp = row.string(8)
-                        val snapshot = row.string(9)
-                        val currentHash = hash(listOf(name, row.string(1), row.string(2), row.string(3),
-                            row.string(4), row.string(5), row.string(6)))
-                        if (row.string(7).isBlank()) {
-                            row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, currentHash)
-                        }
-                        val old = localAccounts[id]
-                        val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
-                        if (changedInWorkbook && old != null && old.updatedAt > stamp) {
-                            conflicts++
-                            conflictIds.add(id)
-                            continue
-                        }
-                        if (old == null || changedInWorkbook) {
-                            val now = LocalDateTime.now().toString()
-                            val item = AccountEntity(
-                                accountId = id,
-                                accountName = name,
-                                institution = row.string(1),
-                                accountType = row.string(2).ifBlank { "bank" },
-                                currency = row.string(3).ifBlank { "INR" },
-                                openingBalance = row.number(4),
-                                isActive = true,
-                                createdAt = old?.createdAt ?: now,
-                                updatedAt = now,
-                                notes = row.string(6)
-                            )
-                            dao.insertAccount(item)
-                            row.text(8, now)
-                            row.text(9, currentHash)
-                            localAccounts[id] = item
-                            importedAccounts++
+                    // Read account rows from both account master tabs. IDs keep mirrored rows aligned.
+                    listOf(accountSheet, book.getSheet("Bank Account Master")).distinct().forEach { sourceSheet ->
+                        for (rowIndex in 3..sourceSheet.lastRowNum) {
+                            val row = sourceSheet.getRow(rowIndex) ?: continue
+                            val name = row.string(0)
+                            if (name.isBlank()) continue
+                            val id = row.string(7).ifBlank { localAccounts.values.firstOrNull { it.accountName.equals(name, true) }?.accountId ?: UUID.randomUUID().toString() }
+                            if (id in deletedAccountIds) { sourceSheet.removeRow(row); continue }
+                            val stamp = row.string(8)
+                            val snapshot = row.string(9)
+                            val currentHash = hash(listOf(name, row.string(1), row.string(2), row.string(3), row.string(4), row.string(5), row.string(6)))
+                            if (row.string(7).isBlank()) { row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, currentHash) }
+                            val old = localAccounts[id]
+                            val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
+                            if (changedInWorkbook && old != null && old.updatedAt > stamp) {
+                                conflicts++; conflictIds.add(id); continue
+                            }
+                            if (old == null || changedInWorkbook) {
+                                val now = LocalDateTime.now().toString()
+                                val item = AccountEntity(accountId = id, accountName = name, institution = row.string(1),
+                                    accountType = row.string(2).ifBlank { "bank" }, currency = row.string(3).ifBlank { "INR" },
+                                    openingBalance = row.number(4), isActive = true, createdAt = old?.createdAt ?: now,
+                                    updatedAt = now, notes = row.string(6))
+                                dao.insertAccount(item)
+                                row.text(8, now); row.text(9, currentHash)
+                                localAccounts[id] = item
+                                importedAccounts++
+                            }
                         }
                     }
 
-                    // Transactions are stored in the familiar A:N layout; O:Q are sync metadata.
+                    // Transactions include every type. R stores type and S stores linked investment ID; O:Q remain sync metadata.
                     for (rowIndex in 3..transactionSheet.lastRowNum) {
                         val row = transactionSheet.getRow(rowIndex) ?: continue
                         val date = row.date(0)
@@ -172,7 +157,7 @@ object WorkbookSync {
                         val income = row.number(6)
                         val expense = row.number(7)
                         if (date.isBlank() || (income <= 0.0 && expense <= 0.0)) continue
-                        val typeFromColumns = if (income > 0.0) "income" else "expense"
+                        val typeFromColumns = row.string(17).ifBlank { if (income > 0.0) "income" else "expense" }
                         val id = row.string(14).ifBlank {
                             localTransactions.values.firstOrNull {
                                 it.transactionDate == date && it.transactionType == typeFromColumns &&
@@ -202,7 +187,7 @@ object WorkbookSync {
                                 transactionTime = "12:00:00",
                                 createdAt = old?.createdAt ?: now,
                                 updatedAt = now,
-                                transactionType = if (income > 0.0) "income" else "expense",
+                                transactionType = typeFromColumns,
                                 amount = if (income > 0.0) income else expense,
                                 accountId = localAccounts.values.firstOrNull { it.accountName == accountName }?.accountId ?: "default",
                                 accountName = accountName.ifBlank { "Cash" },
@@ -213,6 +198,7 @@ object WorkbookSync {
                                 description = row.string(3),
                                 notes = row.string(12),
                                 referenceNumber = row.string(13),
+                                investmentId = row.string(18).ifBlank { null },
                                 isRecurring = row.string(11).equals("yes", true) || row.string(11).equals("true", true),
                                 source = "workbook",
                                 synced = true
@@ -367,28 +353,36 @@ object WorkbookSync {
                         }
                     }
 
-                    // Re-read after imports, then upsert workbook rows without disturbing report sheets.
+                    // Re-read after imports, then upsert all managed workbook tabs.
                     val accounts = dao.allAccounts()
                     val transactions = dao.allTransactions()
+                    val investmentsMaster = dao.allInvestments()
+                    val debtsMaster = dao.allDebts()
+                    val assetsMaster = dao.allAssets()
+                    val recurringMaster = dao.allRecurringTransactions()
                     writeAccounts(accountSheet, accounts, conflictIds)
-                    writeTransactions(transactionSheet, transactions.filter { it.transactionType == "income" || it.transactionType == "expense" }, conflictIds)
+                    writeAccounts(book.getSheet("Bank Account Master"), accounts, conflictIds)
+                    writeTransactions(transactionSheet, transactions, conflictIds)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
-        ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
-        ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
-        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
-        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
-        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
-        ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+                    ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
+                    ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
+                    ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
-                    ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Total (₹)"))
+                    ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Expense Total (₹)"))
                     ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
-                    ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","This workbook is linked to the TrackPense Android app."))
+                    writeMonthlyTracking(book.getSheet("Monthly Tracking"), transactions)
+                    writeYearlyTracking(book.getSheet("Yearly Tracking"), transactions)
+                    writeYearlyReport(book.getSheet("Yearly Report"), transactions)
+                    writeCategoryAnalysis(book.getSheet("Category Analysis"), transactions)
+                    writeNetWorth(book.getSheet("Net Worth"), accounts, assetsMaster, investmentsMaster, debtsMaster)
+                    writeRecurring(book.getSheet("Recurring"), recurringMaster)
+                    writeDashboard(book.getSheet("Dashboard"), transactions, accounts, assetsMaster, investmentsMaster, debtsMaster)
                     val profileDataRow = book.getSheet("Profile").getRow(0) ?: book.getSheet("Profile").createRow(0)
                     profileDataRow.createCell(0).setCellValue("User Name")
                     profileDataRow.createCell(1).setCellValue(context.getSharedPreferences("trackpense", Context.MODE_PRIVATE).getString("profile_name", "") ?: "")
@@ -417,13 +411,14 @@ object WorkbookSync {
         }
 
     private fun createTemplate(book: Workbook) {
-        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
+        val names = listOf("Start Here","Dashboard","Accounts","Bank Account Master","Transactions","Transfers","Investments","Debts",
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Investment Valuations","Debt History")
         names.forEach { book.createSheet(it) }
         ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
@@ -448,7 +443,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
         ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
         book.getSheet("Accounts").setColumnHidden(7, true); book.getSheet("Accounts").setColumnHidden(8, true); book.getSheet("Accounts").setColumnHidden(9, true)
-        listOf(14,15,16).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
+        listOf(14,15,16,18).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
         listOf(7,8,9).forEach { book.getSheet("Transfers").setColumnHidden(it, true) }
         listOf(11,12,13,14).forEach { book.getSheet("Investments").setColumnHidden(it, true) }
         listOf(8,9,10).forEach { book.getSheet("Assets").setColumnHidden(it, true) }
@@ -480,11 +475,13 @@ object WorkbookSync {
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
             val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
             val income = if (item.transactionType == "income") item.amount else 0.0
-            val expense = if (item.transactionType == "expense" || item.transactionType == "investment") item.amount else 0.0
-            row.text(0,item.transactionDate); row.text(3,item.description.ifBlank { item.merchantOrPayee.ifBlank { item.category } })
+            val expense = if (item.transactionType != "income") item.amount else 0.0
+            row.text(0,item.transactionDate); row.text(1,item.transactionDate.take(7)); row.text(2,item.transactionDate.take(4))
+            row.text(3,item.description.ifBlank { item.merchantOrPayee.ifBlank { item.category } })
             row.text(4,item.category); row.text(5,item.subcategory); row.num(6,income); row.num(7,expense)
             row.text(8,item.accountName); row.text(9,item.paymentMethod); row.text(11,if(item.isRecurring) "Yes" else "No")
             row.text(12,item.notes); row.text(13,item.referenceNumber); row.text(14,item.transactionId); row.text(15,item.updatedAt)
+            row.text(17,item.transactionType); row.text(18,item.investmentId.orEmpty())
             row.text(16,hash(transactionValues(row)))
         }
     }
@@ -566,7 +563,7 @@ object WorkbookSync {
     private fun transactionValues(row: Row) = listOf(
         row.string(0), row.string(3), row.string(4), row.string(5), row.number(6).toString(),
         row.number(7).toString(), row.string(8), row.string(9), row.string(10), row.string(11),
-        row.string(12), row.string(13)
+        row.string(12), row.string(13), row.string(17), row.string(18)
     )
 
     private fun nextRow(sheet: org.apache.poi.ss.usermodel.Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
