@@ -976,7 +976,13 @@ private fun RecurringTransactionDialog(
                     val stamp = LocalDateTime.now().toString()
                     val start = LocalDate.parse(date)
                     val old = initial
-                    val nextDate = if (old == null) start else maxOf(LocalDate.parse(old.nextDueDate), start)
+                    val dateChanged = old != null && start.toString() != old.startDate
+                    val nextDate = when {
+                        old == null -> start
+                        dateChanged && start.isAfter(LocalDate.now()) -> start
+                        dateChanged -> nextOccurrenceOnOrAfter(LocalDate.now(), start.dayOfMonth)
+                        else -> LocalDate.parse(old.nextDueDate)
+                    }
                     onSave(RecurringTransactionEntity(
                         recurringId = old?.recurringId ?: UUID.randomUUID().toString(),
                         transactionType = type,
