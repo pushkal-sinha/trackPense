@@ -86,8 +86,8 @@ object WorkbookSync {
                     }
                     val transactionSheet = book.getSheet("Transactions")
                     val accountSheet = book.getSheet("Accounts")
-                    val bankAccountSheet = requireNotNull(book.getSheet("Bank Account Master"))
                     val transferSheet = book.getSheet("Transfers")
+                    migrateAndRemoveDuplicateAccountSheet(book)
                     var importedTransactions = 0
                     var importedAccounts = 0
                     var importedAssets = 0
@@ -376,7 +376,6 @@ object WorkbookSync {
                     val recurringMaster = dao.allRecurringTransactions()
                     val accountBalances = calculateAccountBalances(accounts, transactions)
                     writeAccounts(accountSheet, accounts, accountBalances, conflictIds)
-                    writeAccounts(bankAccountSheet, accounts, accountBalances, conflictIds)
                     writeTransactions(transactionSheet, transactions, conflictIds)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
@@ -398,6 +397,7 @@ object WorkbookSync {
                     writeNetWorth(book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
                     writeRecurring(book.getSheet("Recurring"), recurringMaster)
                     writeDashboard(book.getSheet("Dashboard"), transactions, accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
+                    applyWorkbookStyling(book)
                     val profileDataRow = book.getSheet("Profile").getRow(0) ?: book.getSheet("Profile").createRow(0)
                     profileDataRow.createCell(0).setCellValue("User Name")
                     profileDataRow.createCell(1).setCellValue(context.getSharedPreferences("trackpense", Context.MODE_PRIVATE).getString("profile_name", "") ?: "")
@@ -437,13 +437,12 @@ object WorkbookSync {
         }
 
     private fun createTemplate(book: Workbook) {
-        val names = listOf("Start Here","Dashboard","Accounts","Bank Account Master","Transactions","Transfers","Investments","Debts",
+        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Investment Valuations","Debt History")
         names.forEach { book.createSheet(it) }
         ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (₹)"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
@@ -457,11 +456,10 @@ object WorkbookSync {
     }
 
     private fun ensureSheets(book: Workbook) {
-        val names = listOf("Start Here","Dashboard","Accounts","Bank Account Master","Transactions","Transfers","Investments","Debts",
+        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets","Investment Valuations","Debt History")
         names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (₹)"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
@@ -470,12 +468,142 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
         ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
         book.getSheet("Accounts").setColumnHidden(7, true); book.getSheet("Accounts").setColumnHidden(8, true); book.getSheet("Accounts").setColumnHidden(9, true)
-        book.getSheet("Bank Account Master").setColumnHidden(7, true); book.getSheet("Bank Account Master").setColumnHidden(8, true); book.getSheet("Bank Account Master").setColumnHidden(9, true)
         listOf(14,15,16,18).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
         listOf(7,8,9).forEach { book.getSheet("Transfers").setColumnHidden(it, true) }
         listOf(11,12,13,14).forEach { book.getSheet("Investments").setColumnHidden(it, true) }
         listOf(8,9,10).forEach { book.getSheet("Assets").setColumnHidden(it, true) }
         listOf(9,10,11).forEach { book.getSheet("Debts").setColumnHidden(it, true) }
+    }
+
+    private fun migrateAndRemoveDuplicateAccountSheet(book: Workbook) {
+        val legacy = book.getSheet("Bank Account Master") ?: return
+        val accounts = book.getSheet("Accounts") ?: book.createSheet("Accounts")
+        val knownIds = mutableSetOf<String>()
+        val knownNames = mutableSetOf<String>()
+        for (i in 3..accounts.lastRowNum) {
+            val row = accounts.getRow(i) ?: continue
+            row.string(7).takeIf { it.isNotBlank() }?.let { knownIds.add(it) }
+            row.string(0).takeIf { it.isNotBlank() }?.let { knownNames.add(it.trim().lowercase()) }
+        }
+        for (i in 3..legacy.lastRowNum) {
+            val source = legacy.getRow(i) ?: continue
+            val name = source.string(0).trim()
+            if (name.isBlank()) continue
+            val id = source.string(7)
+            if ((id.isNotBlank() && id in knownIds) || name.lowercase() in knownNames) continue
+            val target = accounts.createRow(nextRow(accounts))
+            for (column in 0..9) {
+                val sourceCell = source.getCell(column) ?: continue
+                val targetCell = target.createCell(column)
+                when (sourceCell.cellTypeEnum) {
+                    CellType.NUMERIC -> targetCell.setCellValue(sourceCell.numericCellValue)
+                    CellType.BOOLEAN -> targetCell.setCellValue(sourceCell.booleanCellValue)
+                    else -> targetCell.setCellValue(formatter.formatCellValue(sourceCell))
+                }
+            }
+            if (id.isNotBlank()) knownIds.add(id)
+            knownNames.add(name.lowercase())
+        }
+        val index = book.getSheetIndex(legacy)
+        if (index >= 0) book.removeSheetAt(index)
+    }
+
+    private fun applyWorkbookStyling(book: Workbook) {
+        val titleStyle = book.createCellStyle().apply {
+            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.DARK_BLUE.index
+            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
+            alignment = org.apache.poi.ss.usermodel.HorizontalAlignment.LEFT
+            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
+            setFont(book.createFont().apply { bold = true; fontHeightInPoints = 16; color = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index })
+        }
+        val subtitleStyle = book.createCellStyle().apply {
+            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.LIGHT_CORNFLOWER_BLUE.index
+            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
+            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
+            setFont(book.createFont().apply { italic = true; fontHeightInPoints = 10; color = org.apache.poi.ss.usermodel.IndexedColors.GREY_80_PERCENT.index })
+        }
+        val headerStyle = book.createCellStyle().apply {
+            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.TEAL.index
+            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
+            alignment = org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER
+            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
+            wrapText = true
+            setFont(book.createFont().apply { bold = true; color = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index; fontHeightInPoints = 10 })
+            borderBottom = org.apache.poi.ss.usermodel.BorderStyle.MEDIUM
+        }
+        val bodyStyle = book.createCellStyle().apply {
+            verticalAlignment = org.apache.poi.ss.usermodel.VerticalAlignment.CENTER
+            borderBottom = org.apache.poi.ss.usermodel.BorderStyle.HAIR
+            setFont(book.createFont().apply { fontHeightInPoints = 10 })
+        }
+        val alternateStyle = book.createCellStyle().apply {
+            cloneStyleFrom(bodyStyle)
+            fillForegroundColor = org.apache.poi.ss.usermodel.IndexedColors.PALE_BLUE.index
+            fillPattern = org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND
+        }
+        val moneyStyle = book.createCellStyle().apply {
+            cloneStyleFrom(bodyStyle)
+            dataFormat = book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00")
+        }
+        val moneyAlternateStyle = book.createCellStyle().apply {
+            cloneStyleFrom(alternateStyle)
+            dataFormat = book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00")
+        }
+        val numberStyle = book.createCellStyle().apply {
+            cloneStyleFrom(bodyStyle)
+            dataFormat = book.createDataFormat().getFormat("#,##0.00")
+        }
+        val numberAlternateStyle = book.createCellStyle().apply {
+            cloneStyleFrom(alternateStyle)
+            dataFormat = book.createDataFormat().getFormat("#,##0.00")
+        }
+        val moneyWords = listOf("amount","balance","income","expense","contribution","redemption","value","savings","worth","outstanding","purchase","total","fee")
+        for (sheetIndex in 0 until book.numberOfSheets) {
+            val sheet = book.getSheetAt(sheetIndex)
+            val lastColumn = (0..maxOf(0, sheet.lastRowNum)).mapNotNull { sheet.getRow(it)?.lastCellNum?.toInt() }.maxOrNull()?.minus(1) ?: 0
+            val title = sheet.getRow(0) ?: sheet.createRow(0)
+            if (title.string(0).isBlank()) title.text(0, sheet.sheetName)
+            title.getCell(0).cellStyle = titleStyle
+            title.heightInPoints = 30f
+            val subtitle = sheet.getRow(1) ?: sheet.createRow(1)
+            if (subtitle.string(0).isBlank()) subtitle.text(0, "TrackPense · Personal Finance")
+            subtitle.getCell(0).cellStyle = subtitleStyle
+            subtitle.heightInPoints = 20f
+            val header = sheet.getRow(2) ?: sheet.createRow(2)
+            for (column in 0..lastColumn) {
+                val cell = header.getCell(column) ?: header.createCell(column)
+                cell.cellStyle = headerStyle
+            }
+            header.heightInPoints = 32f
+            for (rowIndex in 3..sheet.lastRowNum) {
+                val row = sheet.getRow(rowIndex) ?: continue
+                val alternate = rowIndex % 2 == 0
+                for (column in 0..maxOf(0, row.lastCellNum.toInt() - 1)) {
+                    val cell = row.getCell(column) ?: continue
+                    val headerText = header.getCell(column)?.toString()?.lowercase().orEmpty()
+                    val money = moneyWords.any { headerText.contains(it) } && cell.cellTypeEnum == CellType.NUMERIC
+                    val numeric = cell.cellTypeEnum == CellType.NUMERIC
+                    cell.cellStyle = when {
+                        money && alternate -> moneyAlternateStyle
+                        money -> moneyStyle
+                        numeric && alternate -> numberAlternateStyle
+                        numeric -> numberStyle
+                        alternate -> alternateStyle
+                        else -> bodyStyle
+                    }
+                }
+                row.heightInPoints = 21f
+            }
+            if (sheet.lastRowNum >= 2 && lastColumn >= 0) {
+                runCatching { sheet.setAutoFilter(org.apache.poi.ss.util.CellRangeAddress(2, maxOf(2, sheet.lastRowNum), 0, lastColumn)) }
+            }
+            sheet.createFreezePane(0, 3)
+            for (column in 0..lastColumn) {
+                if (sheet.isColumnHidden(column)) continue
+                val width = (0..sheet.lastRowNum).mapNotNull { sheet.getRow(it)?.getCell(column)?.toString()?.length }.maxOrNull() ?: 12
+                sheet.setColumnWidth(column, maxOf(12, minOf(34, width + 3)) * 256)
+            }
+        }
     }
 
     private fun ensureHeader(sheet: org.apache.poi.ss.usermodel.Sheet, rowIndex: Int, headers: List<String>) {
