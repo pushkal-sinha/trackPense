@@ -418,7 +418,6 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
@@ -426,7 +425,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
         ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
         ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
-        ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Total (₹)"))
+        ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Expense Total (₹)"))
         ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
         ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
     }
@@ -436,6 +435,7 @@ object WorkbookSync {
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets","Investment Valuations","Debt History")
         names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Bank Account Master"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (manual)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
@@ -510,7 +510,7 @@ object WorkbookSync {
             val target = Regex("To:\\s*(.*?)\\s*(?:·|$)").find(item.notes)?.groupValues?.getOrNull(1).orEmpty()
             row.text(0,item.transactionDate); row.text(1,item.accountName); row.text(2,target); row.num(3,item.amount)
             row.text(5,item.category); row.text(6,item.notes.substringAfter(" · ", item.notes)); row.text(7,item.transactionId); row.text(8,item.updatedAt)
-            row.text(9,hash(listOf(item.transactionDate,item.accountName,target,item.amount.toString(),"",item.category,item.notes)))
+            row.text(9,hash(listOf(item.transactionDate,item.accountName,target,item.amount.toString(),"",item.category,row.string(6))))
         }
     }
 
