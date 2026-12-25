@@ -1094,24 +1094,32 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
 }
 
 @Composable
-private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String, Double, String, String, Double, String) -> Unit) {
-    var title by remember { mutableStateOf("") }; var direction by remember { mutableStateOf("I owe") }; var person by remember { mutableStateOf("") }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, Double, String, String, Double, String) -> Unit) {
+    var title by remember { mutableStateOf("") }; var direction by remember { mutableStateOf("I owe") }; var debtType by remember { mutableStateOf("Home Loan") }; var person by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }; var start by remember { mutableStateOf(LocalDate.now().toString()) }; var due by remember { mutableStateOf("") }
-    var rate by remember { mutableStateOf("0") }; var notes by remember { mutableStateOf("") }
+    var rate by remember { mutableStateOf("0") }; var notes by remember { mutableStateOf("") }; var typeExpanded by remember { mutableStateOf(false) }
+    val debtTypes = listOf("Home Loan", "Auto Loan", "Vehicle Loan", "Personal Loan", "Education Loan", "Business Loan", "Loan Against Property", "Credit Card", "Money Lent", "Money Borrowed", "Other")
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add debt") }, text = {
-        Column(Modifier.heightIn(max = 540.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("I owe", "Owed to me").forEach { value -> FilterChip(selected = direction == value, onClick = { direction = value }, label = { Text(value) }) } }
-            OutlinedTextField(title, { title = it }, label = { Text("Loan / debt name") }, singleLine = true)
-            OutlinedTextField(person, { person = it }, label = { Text("Person / bank / institution") }, singleLine = true)
-            OutlinedTextField(amount, { amount = it }, label = { Text("Original amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-            OutlinedTextField(start, { start = it }, label = { Text("Start date (YYYY-MM-DD)") }, singleLine = true)
-            OutlinedTextField(due, { due = it }, label = { Text("Due date (optional)") }, singleLine = true)
-            OutlinedTextField(rate, { rate = it }, label = { Text("Annual interest rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-            OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") })
+            ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
+                OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
+                    debtTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { debtType = item; typeExpanded = false }) }
+                }
+            }
+            OutlinedTextField(title, { title = it }, label = { Text("Loan / debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(person, { person = it }, label = { Text("Person / bank / institution") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(amount, { amount = it }, label = { Text("Original amount (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(start, { start = it }, label = { Text("Start date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(due, { due = it }, label = { Text("Due date (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(rate, { rate = it }, label = { Text("Annual interest rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth())
         }
-    }, confirmButton = { Button(onClick = { val value = amount.toDoubleOrNull(); val interest = rate.toDoubleOrNull(); if (title.isNotBlank() && value != null && value > 0 && interest != null && interest >= 0 && runCatching { LocalDate.parse(start) }.isSuccess && (due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess)) onSave(title.trim(), direction, person.trim(), value, start, due, interest, notes.trim()) }) { Text("Save debt") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }, confirmButton = { Button(onClick = { val value = amount.toDoubleOrNull(); val interest = rate.toDoubleOrNull(); if (title.isNotBlank() && value != null && value > 0 && interest != null && interest >= 0 && runCatching { LocalDate.parse(start) }.isSuccess && (due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess)) onSave(title.trim(), direction, debtType, person.trim(), value, start, due, interest, notes.trim()) }) { Text("Save debt") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
-
 @Composable
 private fun DebtBalanceDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
     var amount by remember(debt.debtId) { mutableStateOf(debt.outstandingAmount.toString()) }
