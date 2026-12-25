@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -340,7 +341,7 @@ private fun TrackPenseApp(
     val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         bottomBar = {
             if (!tabletLayout) {
                 NavigationBar(
@@ -362,7 +363,7 @@ private fun TrackPenseApp(
             }
         }
     ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding)) {
+        Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFDDEBE2), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background), endY = 720f)).padding(padding)) {
             if (tabletLayout) {
                 Column(
                     Modifier.width(if (tabletSidebarExpanded) 252.dp else 76.dp).fillMaxHeight()
