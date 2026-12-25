@@ -551,6 +551,7 @@ private fun HomeScreen(
     onSync: () -> Unit, syncing: Boolean
 ) {
     val money = moneyFormat()
+    var expenseVisible by remember { mutableStateOf(true) }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
@@ -566,27 +567,28 @@ private fun HomeScreen(
         }
         item {
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
-                Column(Modifier.padding(22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("TOTAL BALANCE", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = Color.White.copy(alpha = .8f))
+                        Box(Modifier.size(40.dp).background(Color.White.copy(alpha = .12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.ReceiptLong, null, tint = Color.White)
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("TOTAL EXPENSES", color = Color.White.copy(alpha = .76f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Across all recorded transactions", color = Color.White.copy(alpha = .58f), style = MaterialTheme.typography.labelSmall)
+                        }
+                        IconButton(onClick = { expenseVisible = !expenseVisible }) {
+                            Icon(if (expenseVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = if (expenseVisible) "Hide total expenses" else "Show total expenses",
+                                tint = Color.White.copy(alpha = .88f))
+                        }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text(money.format(net), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                    Text("Income less spending and investments", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(22.dp))
-                    HorizontalDivider(color = Color.White.copy(alpha = .18f))
-                    Spacer(Modifier.height(14.dp))
-                    Row {
-                        Column(Modifier.weight(1f)) {
-                            Text("INCOME", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
-                            Text(money.format(income), color = Color.White, fontWeight = FontWeight.SemiBold)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("EXPENSES", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
-                            Text(money.format(expenses), color = Color.White, fontWeight = FontWeight.SemiBold)
-                        }
+                    Text(if (expenseVisible) money.format(expenses) else "₹ ••••••",
+                        color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.ArrowUpward, null, tint = Color(0xFFFFC2AE), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Money spent", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
