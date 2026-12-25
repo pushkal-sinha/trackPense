@@ -514,12 +514,13 @@ object WorkbookSync {
         balances: Map<String, Double>,
         conflicts: Set<String>
     ) {
+        val header = sheet.getRow(2) ?: sheet.createRow(2)
+        header.text(5, "Current Balance (calculated)")
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.accountId in conflicts }.forEach { item ->
             val row = byId[item.accountId] ?: sheet.createRow(nextRow(sheet))
             row.text(0,item.accountName); row.text(1,item.institution); row.text(2,item.accountType); row.text(3,item.currency)
-            row.cell(5).setCellValue("Current Balance (calculated)")
             row.num(4,item.openingBalance)
             row.num(5, balances[item.accountId] ?: item.openingBalance)
             row.text(6,item.notes)
