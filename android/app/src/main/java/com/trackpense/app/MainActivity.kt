@@ -1102,7 +1102,6 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
     }
 }
 
-@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, Double, String, String, Double, String) -> Unit) {
