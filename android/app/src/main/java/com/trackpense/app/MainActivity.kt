@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -805,7 +806,7 @@ private fun TrackPenseApp(
                             onChooseFolder()
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
-                    OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth()) { Text("Use an existing workbook") }
+                    OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) { Text("Use an existing workbook", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
                 }
             },
             dismissButton = { TextButton(onClick = { showWorkbookSetup = false; if (profileName.isBlank()) showSetupWizard = true }) { Text("Later") } }
