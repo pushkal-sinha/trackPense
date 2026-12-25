@@ -389,6 +389,20 @@ private fun TrackPenseApp(
     val investmentHoldings by dao.observeInvestments().collectAsState(initial = emptyList())
     val debts by dao.observeDebts().collectAsState(initial = emptyList())
     val investmentValuations by dao.observeInvestmentValuations().collectAsState(initial = emptyList())
+    // Investment transactions are contributions, separate from the opening holding balance.
+    // Create a holding for an unrepresented category, including existing imported entries.
+    LaunchedEffect(transactions, investmentHoldings) {
+        val known = investmentHoldings.toMutableList()
+        transactions.filter { it.transactionType == "investment" }.forEach { transaction ->
+            val label = transaction.category.trim()
+            if (label.isNotEmpty() && known.none { it.name.equals(label, true) || it.category.equals(label, true) }) {
+                val stamp = LocalDateTime.now().toString()
+                val holding = InvestmentEntity(name = label, category = label, createdAt = stamp, updatedAt = stamp)
+                dao.insertInvestment(holding)
+                known.add(holding)
+            }
+        }
+    }
     val debtValuations by dao.observeDebtValuations().collectAsState(initial = emptyList())
     var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
 
@@ -535,7 +549,7 @@ private fun TrackPenseApp(
                             } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
-                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, transactions, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
                                 dao.updateInvestmentValue(holding.investmentId, latest.value, stamp)
                                 dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
@@ -589,7 +603,7 @@ private fun TrackPenseApp(
                             } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
-                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, transactions, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
                                 dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
                             } }
@@ -1559,18 +1573,37 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
 }
 
 @Composable
-private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, onAdd: () -> Unit, onDelete: (InvestmentEntity) -> Unit, onUpdate: (InvestmentEntity, Double, String) -> Unit) {
+private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, transactions: List<TransactionEntity>, onAdd: () -> Unit, onDelete: (InvestmentEntity) -> Unit, onUpdate: (InvestmentEntity, Double, String) -> Unit) {
     var selected by remember { mutableStateOf<InvestmentEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<InvestmentEntity?>(null) }
-    val invested = holdings.sumOf { it.initialInvestedAmount }
-    val current = holdings.sumOf { it.currentValue }
+    // Match a named holding first, then a category only when it identifies one holding.
+    // Opening balances remain separate from recorded contributions.
+    val contributions = transactions.filter { it.transactionType == "investment" }.groupBy { transaction ->
+        val label = transaction.category.trim()
+        val named = holdings.filter { it.name.equals(label, true) }
+        val categorized = holdings.filter { it.category.equals(label, true) }
+        (named.singleOrNull() ?: categorized.singleOrNull())?.investmentId
+    }
+    val displayed = holdings.map { holding ->
+        val entries = contributions[holding.investmentId].orEmpty()
+        val valuation = valuations.filter { it.investmentId == holding.investmentId }
+            .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
+        val addedSinceValuation = entries.filter { entry ->
+            valuation == null || entry.transactionDate > valuation.asOnDate ||
+                (entry.transactionDate == valuation.asOnDate && entry.createdAt > valuation.createdAt)
+        }.sumOf { it.amount }
+        holding.copy(initialInvestedAmount = holding.initialInvestedAmount + entries.sumOf { it.amount },
+            currentValue = holding.currentValue + addedSinceValuation)
+    }
+    val invested = displayed.sumOf { it.initialInvestedAmount }
+    val current = displayed.sumOf { it.currentValue }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageHeader("Investments", "Track invested amount and current value") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add investment") } } }
         item { MetricCard("Current portfolio value", moneyFormat().format(current), Icons.Default.TrendingUp, Green, Modifier.fillMaxWidth()) }
         item { MetricCard("Total invested", moneyFormat().format(invested), Icons.Default.AccountBalance, Gold, Modifier.fillMaxWidth()) }
         item { MetricCard("Profit / loss", moneyFormat().format(current - invested), Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
         if (holdings.isEmpty()) item { EmptyState("No investments yet", "Add each holding and enter the amount already invested before starting TrackPense.") }
-        items(holdings, key = { it.investmentId }) { holding ->
+        items(displayed, key = { it.investmentId }) { holding ->
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
