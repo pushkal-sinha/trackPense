@@ -276,8 +276,8 @@ class MainActivity : ComponentActivity() {
             ) else lightColorScheme(
                 primary = accent, onPrimary = Color.White,
                 secondary = accent.copy(alpha = .78f), onSecondary = Color.White,
-                primaryContainer = accent.copy(alpha = .13f), onPrimaryContainer = Color(0xFF202923),
-                secondaryContainer = accent.copy(alpha = .10f), onSecondaryContainer = Color(0xFF203A2C),
+                primaryContainer = accent.copy(alpha = .18f), onPrimaryContainer = Color(0xFF202923),
+                secondaryContainer = accent.copy(alpha = .14f), onSecondaryContainer = Color(0xFF202923),
                 background = Color(0xFFF6F7F2), onBackground = Color(0xFF202923),
                 surface = Color.White, onSurface = Color(0xFF202923),
                 surfaceVariant = Color(0xFFEBF0EA), onSurfaceVariant = Color(0xFF59665D),
