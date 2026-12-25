@@ -2332,10 +2332,10 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                         }
                     }
                     Text("Accent colour", style = MaterialTheme.typography.labelMedium, color = Muted)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         listOf("Green", "Blue", "Purple", "Amber", "Rose").forEach { name ->
                             val selected = accentName == name
-                            Surface(onClick = { onAccentChange(name) }, shape = CircleShape, color = accentColor(name), modifier = Modifier.weight(1f).aspectRatio(1f), border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface) else null) {
+                            Surface(onClick = { onAccentChange(name) }, shape = CircleShape, color = accentColor(name), modifier = Modifier.size(36.dp), border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null) {
                                 Box(contentAlignment = Alignment.Center) { if (selected) Icon(Icons.Default.Check, contentDescription = "Selected $name accent", tint = Color.White) }
                             }
                         }
