@@ -284,6 +284,15 @@ class MainActivity : ComponentActivity() {
                 outline = Color(0xFF7C897F), error = Color(0xFFB3261E)
             )
             MaterialTheme(colorScheme = colors) {
+                androidx.compose.runtime.SideEffect {
+                    window.statusBarColor = android.graphics.Color.parseColor(if (dark) "#000000" else "#F6F7F2")
+                    val flags = window.decorView.systemUiVisibility
+                    window.decorView.systemUiVisibility = if (dark) {
+                        flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+                    } else {
+                        flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                    }
+                }
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
