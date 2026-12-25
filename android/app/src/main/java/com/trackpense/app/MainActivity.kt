@@ -601,7 +601,15 @@ private fun TrackPenseApp(
             text = { Text("Create a fresh workbook, or connect an existing TrackPense workbook to restore your accounts and financial history when changing phones.") },
             confirmButton = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { showWorkbookSetup = false; createWorkbookAfterWizard = true; showSetupWizard = true }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
+                    Button(onClick = {
+                        showWorkbookSetup = false
+                        if (profileName.isBlank()) {
+                            createWorkbookAfterWizard = true
+                            showSetupWizard = true
+                        } else {
+                            onChooseFolder()
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Create a new workbook") }
                     OutlinedButton(onClick = { showWorkbookSetup = false; onChooseExistingWorkbook() }, modifier = Modifier.fillMaxWidth()) { Text("Use an existing workbook") }
                 }
             },
