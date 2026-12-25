@@ -1000,7 +1000,11 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
         items(holdings, key = { it.investmentId }) { holding ->
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(holding.name, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(holding.category), null, tint = Green) }
+                        Spacer(Modifier.width(10.dp))
+                        Column { Text(holding.name, fontWeight = FontWeight.SemiBold); Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall) }
+                    }
                     Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall)
                     Text("Invested: " + moneyFormat().format(holding.initialInvestedAmount))
                     Text("Current: " + moneyFormat().format(holding.currentValue))
@@ -1144,7 +1148,12 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
      Row(verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) { Text(asset.name, fontWeight = FontWeight.SemiBold); Text(asset.category + " · " + asset.ownership, color = Muted, style = MaterialTheme.typography.bodySmall) }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+       Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(asset.category), null, tint = Green) }
+       Spacer(Modifier.width(10.dp))
+       Column(Modifier.weight(1f)) { Text(asset.name, fontWeight = FontWeight.SemiBold); Text(asset.category + " · " + asset.ownership, color = Muted, style = MaterialTheme.typography.bodySmall) }
+       Text(moneyFormat().format(asset.currentValue), fontWeight = FontWeight.Bold)
+      }
       Text(moneyFormat().format(asset.currentValue), fontWeight = FontWeight.Bold)
      }
      if (asset.purchaseValue > 0) Text("Purchase value: " + moneyFormat().format(asset.purchaseValue), color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -1955,7 +1964,7 @@ private fun TransactionDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                     ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
-                        categories.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { category = item; categoryExpanded = false }) }
+                        categories.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; categoryExpanded = false }) }
                     }
                 }
                 if (category == "Other") OutlinedTextField(customCategory, { customCategory = it }, label = { Text("Custom category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
