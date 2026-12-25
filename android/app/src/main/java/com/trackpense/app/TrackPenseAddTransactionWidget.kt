@@ -38,6 +38,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
             var categoryIndex = prefs.getInt("${key}_category", 0)
             var accountIndex = prefs.getInt("${key}_account", 0)
             var targetIndex = prefs.getInt("${key}_target", 0)
+            var date = prefs.getString("${key}_date", LocalDate.now().toString()) ?: LocalDate.now().toString()
             var message = ""
             val dao = TrackPenseDatabase.get(context).dao()
             val accounts = dao.allAccounts().ifEmpty {
@@ -58,6 +59,9 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                 }
                 ACTION_CATEGORY -> categoryIndex = (categoryIndex + intent.getIntExtra(EXTRA_DELTA, 1) + categories.size) % categories.size
                 ACTION_ACCOUNT -> accountIndex = (accountIndex + intent.getIntExtra(EXTRA_DELTA, 1) + accounts.size) % accounts.size
+                ACTION_DATE -> {
+                    date = runCatching { LocalDate.parse(date).plusDays(intent.getIntExtra(EXTRA_DELTA, 1)).toString() }.getOrDefault(LocalDate.now().toString())
+                }
                 ACTION_TARGET -> {
                     val choices = accounts.filter { it.accountId != accounts[accountIndex.coerceIn(accounts.indices)].accountId }
                     if (choices.isNotEmpty()) targetIndex = (targetIndex + intent.getIntExtra(EXTRA_DELTA, 1) + choices.size) % choices.size
@@ -73,11 +77,11 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                         val stamp = LocalDateTime.now().toString()
                         val selectedCategory = categories[categoryIndex.coerceIn(categories.indices)]
                         val holdings = if (type == "investment") dao.allInvestments() else emptyList()
-                        val holding = holdings.firstOrNull { it.name.equals(selectedCategory, true) }
+                        val holding = holdings.firstOrNull { it.name.equals(selectedCategory, true) || it.category.equals(selectedCategory, true) }
                         val notes = if (type == "transfer") "To: ${target!!.accountName}" else ""
                         dao.insertTransaction(TransactionEntity(
                             transactionId = UUID.randomUUID().toString(),
-                            transactionDate = LocalDate.now().toString(),
+                            transactionDate = runCatching { LocalDate.parse(date).toString() }.getOrDefault(LocalDate.now().toString()),
                             transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                             createdAt = stamp, updatedAt = stamp,
                             transactionType = type, amount = value,
@@ -96,6 +100,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                 .putInt("${key}_category", categoryIndex)
                 .putInt("${key}_account", accountIndex)
                 .putInt("${key}_target", targetIndex)
+                .putString("${key}_date", date)
                 .putString("${key}_message", message)
                 .apply()
             render(context, id, accounts, message)
@@ -122,13 +127,14 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         val account = accounts[accountIndex]
         val targets = accounts.filter { it.accountId != account.accountId }
         val targetIndex = prefs.getInt("${key}_target", 0).coerceIn(0, (targets.size - 1).coerceAtLeast(0))
+        val date = runCatching { LocalDate.parse(prefs.getString("${key}_date", LocalDate.now().toString())) }.getOrDefault(LocalDate.now())
         val views = RemoteViews(context.packageName, R.layout.widget_add_transaction)
         views.setTextViewText(R.id.widget_amount, if (amount.isBlank()) "₹ 0" else "₹ $amount")
         views.setTextViewText(R.id.widget_category, categories[categoryIndex])
         views.setTextViewText(R.id.widget_account, account.accountName)
         views.setTextViewText(R.id.widget_target, targets.getOrNull(targetIndex)?.accountName ?: "Choose another account")
-        views.setTextViewText(R.id.widget_target_label, if (type == "transfer") "To account" else "Transaction date")
-        views.setTextViewText(R.id.widget_target, if (type == "transfer") targets.getOrNull(targetIndex)?.accountName ?: "Add another account" else LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy")))
+        views.setTextViewText(R.id.widget_target_label, if (type == "transfer") "TO ACCOUNT" else "DATE")
+        views.setTextViewText(R.id.widget_target, if (type == "transfer") targets.getOrNull(targetIndex)?.accountName ?: "Add another account" else date.format(DateTimeFormatter.ofPattern("dd MMM yyyy")))
         views.setTextViewText(R.id.widget_status, transientMessage.ifBlank { prefs.getString("${key}_message", "").orEmpty() })
         views.setInt(R.id.widget_expense, "setBackgroundResource", if (type == "expense") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
         views.setInt(R.id.widget_income, "setBackgroundResource", if (type == "income") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
@@ -150,8 +156,8 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         bindDelta(views, context, id, R.id.widget_category_next, ACTION_CATEGORY, 1)
         bindDelta(views, context, id, R.id.widget_account_prev, ACTION_ACCOUNT, -1)
         bindDelta(views, context, id, R.id.widget_account_next, ACTION_ACCOUNT, 1)
-        bindDelta(views, context, id, R.id.widget_target_prev, ACTION_TARGET, -1)
-        bindDelta(views, context, id, R.id.widget_target_next, ACTION_TARGET, 1)
+        bindDelta(views, context, id, R.id.widget_target_prev, if (type == "transfer") ACTION_TARGET else ACTION_DATE, -1)
+        bindDelta(views, context, id, R.id.widget_target_next, if (type == "transfer") ACTION_TARGET else ACTION_DATE, 1)
         bind(views, context, id, R.id.widget_save, ACTION_SAVE, "")
         AppWidgetManager.getInstance(context).updateAppWidget(id, views)
     }
@@ -193,6 +199,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         private const val ACTION_CATEGORY = "com.trackpense.widget.CATEGORY"
         private const val ACTION_ACCOUNT = "com.trackpense.widget.ACCOUNT"
         private const val ACTION_TARGET = "com.trackpense.widget.TARGET"
+        private const val ACTION_DATE = "com.trackpense.widget.DATE"
         private const val ACTION_SAVE = "com.trackpense.widget.SAVE"
         private const val ACTION_REFRESH = "com.trackpense.widget.REFRESH"
     }
