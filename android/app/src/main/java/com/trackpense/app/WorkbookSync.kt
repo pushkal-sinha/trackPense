@@ -387,12 +387,13 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
-                    ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Expense Total (₹)"))
+                    ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Annual Spend (₹)","Share of Expenses","Monthly Average (₹)","Notes / Budget (₹)"))
                     ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
                     writeMonthlyTracking(book.getSheet("Monthly Tracking"), transactions)
                     writeYearlyTracking(book.getSheet("Yearly Tracking"), transactions)
+                    ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Annual Review","Value"))
                     writeYearlyReport(book.getSheet("Yearly Report"), transactions)
                     writeCategoryAnalysis(book.getSheet("Category Analysis"), transactions)
                     writeNetWorth(book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
@@ -826,7 +827,10 @@ object WorkbookSync {
                 val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
                 val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
                 val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
-                listOf(month, income, expenses, investments, income - expenses - investments)
+                val label = runCatching {
+                    java.time.YearMonth.parse(month).format(java.time.format.DateTimeFormatter.ofPattern("MMMM-yy", java.util.Locale.ENGLISH)).uppercase(java.util.Locale.ENGLISH)
+                }.getOrDefault(month)
+                listOf(label, income, expenses, investments, income - expenses - investments)
             }
         writeTableRows(sheet, rows)
     }
@@ -843,26 +847,51 @@ object WorkbookSync {
     }
 
     private fun writeYearlyReport(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
-        val rows = items.filter { it.transactionType != "transfer" }
-            .groupBy { it.transactionDate.take(4) }.toSortedMap().flatMap { (year, entries) ->
-                val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
-                val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
-                val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
-                listOf(
-                    listOf("$year Income", income),
-                    listOf("$year Expenses", expenses),
-                    listOf("$year Investments", investments),
-                    listOf("$year Net Savings", income - expenses - investments)
-                )
-            }
+        val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)
+            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: java.time.LocalDate.now().year
+        val yearItems = items.filter { it.transactionDate.take(4).toIntOrNull() == selectedYear }
+        val income = yearItems.filter { it.transactionType == "income" }.sumOf { it.amount }
+        val expenses = yearItems.filter { it.transactionType == "expense" }.sumOf { it.amount }
+        val investments = yearItems.filter { it.transactionType == "investment" }.sumOf { it.amount }
+        val transfers = yearItems.filter { it.transactionType == "transfer" }.sumOf { it.amount }
+        val rows = listOf(
+            listOf("Selected year", selectedYear.toDouble()),
+            listOf("Total Income", income),
+            listOf("Total Expenses", expenses),
+            listOf("Net Savings", income - expenses - investments),
+            listOf("Savings Rate", if (income > 0) (income - expenses - investments) / income else 0.0),
+            listOf("Investment Contributions", investments),
+            listOf("Total Transfers", transfers),
+            listOf("Transaction Count", yearItems.size.toDouble()),
+            listOf("ANNUAL REVIEW PROMPTS", ""),
+            listOf("What were the three largest expense categories?", ""),
+            listOf("Did your savings rate improve versus last year?", ""),
+            listOf("Did recurring expenses increase?", ""),
+            listOf("Were investment contributions consistent?", ""),
+            listOf("What financial goals should carry into next year?", "")
+        )
         writeTableRows(sheet, rows)
     }
 
     private fun writeCategoryAnalysis(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
-        val rows = items.filter { it.transactionType == "expense" }
-            .groupBy { it.category.ifBlank { "Other" } }.map { (category, entries) ->
-                category to entries.sumOf { it.amount }
-            }.sortedByDescending { it.second }.map { listOf(it.first, it.second) }
+        val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)
+            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: java.time.LocalDate.now().year
+        val yearExpenses = items.filter {
+            it.transactionType == "expense" && it.transactionDate.take(4).toIntOrNull() == selectedYear
+        }
+        val totalExpenses = yearExpenses.sumOf { it.amount }
+        val oldNotes = mutableMapOf<String, String>()
+        for (i in 3..sheet.lastRowNum) {
+            val row = sheet.getRow(i) ?: continue
+            val category = row.string(0)
+            if (category.isNotBlank()) oldNotes[category] = row.string(4)
+        }
+        val rows = yearExpenses.groupBy { it.category.ifBlank { "Other" } }
+            .map { (category, entries) ->
+                val total = entries.sumOf { it.amount }
+                listOf(category, total, if (totalExpenses > 0) total / totalExpenses else 0.0, total / 12.0, oldNotes[category].orEmpty())
+            }
+            .sortedByDescending { it[1] as Double }
         writeTableRows(sheet, rows)
     }
 
