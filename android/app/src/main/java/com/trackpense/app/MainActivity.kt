@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -354,7 +355,7 @@ private fun TrackPenseApp(
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = onDataChanged, syncing = false)
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, onDelete = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, onDelete = { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
@@ -650,7 +651,7 @@ private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.g
 }
 
 @Composable
-private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, onDelete: (TransactionEntity) -> Unit, onUpdate: (TransactionEntity) -> Unit) {
+private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, onDelete: (TransactionEntity) -> Unit, onUpdate: (TransactionEntity) -> Unit) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
     var deleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -715,7 +716,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
     }
     editingTarget?.let { transaction ->
-        TransactionDialog(accounts = emptyList(), onDismiss = { editingTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
+        TransactionDialog(accounts = accounts, onDismiss = { editingTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
             onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, accountName = account, notes = if (type == "transfer") "To: $target · $note" else note))
             editingTarget = null
         }
