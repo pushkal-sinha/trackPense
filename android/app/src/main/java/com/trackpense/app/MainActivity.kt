@@ -42,12 +42,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
-private val Green = Color(0xFF245B45)
+private val Green @Composable get() = MaterialTheme.colorScheme.primary
 private val GreenDeep = Color(0xFF173F31)
-private val Sage = Color(0xFFE6EEE7)
-private val Cream = Color(0xFFF6F7F2)
-private val Ink = Color(0xFF202923)
-private val Muted = Color(0xFF778078)
+private val Sage @Composable get() = MaterialTheme.colorScheme.secondaryContainer
+private val Cream @Composable get() = MaterialTheme.colorScheme.background
+private val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
+private val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 
@@ -211,25 +211,36 @@ class MainActivity : ComponentActivity() {
             }
         }
          setContent {
-            var themeMode by remember { mutableStateOf("System") }
+            var themeMode by remember { mutableStateOf(preferences.getString("theme_mode", "System") ?: "System") }
             val dark = when (themeMode) {
                 "Dark" -> true
                 "Light" -> false
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
             val colors = if (dark) darkColorScheme(
-                primary = Color(0xFF8DB9A0), secondary = Color(0xFFA7C5B1),
-                background = Color(0xFF101713), surface = Color(0xFF19231D),
-                onSurface = Color(0xFFE7EEE9), onBackground = Color(0xFFE7EEE9)
+                primary = Color(0xFFA6D2B5), onPrimary = Color(0xFF102017),
+                secondary = Color(0xFFB8D4C1), onSecondary = Color(0xFF17251C),
+                primaryContainer = Color(0xFF294638), onPrimaryContainer = Color(0xFFD7EBDD),
+                secondaryContainer = Color(0xFF263B2F), onSecondaryContainer = Color(0xFFD6E7DA),
+                background = Color(0xFF101713), onBackground = Color(0xFFE7EEE9),
+                surface = Color(0xFF19231D), onSurface = Color(0xFFE7EEE9),
+                surfaceVariant = Color(0xFF26342C), onSurfaceVariant = Color(0xFFB6C5BA),
+                outline = Color(0xFF53675A), error = Color(0xFFFFB4A5)
             ) else lightColorScheme(
-                primary = Green, onPrimary = Color.White, secondary = Color(0xFF789783),
-                background = Cream, surface = Color.White, onSurface = Ink
+                primary = Color(0xFF245B45), onPrimary = Color.White,
+                secondary = Color(0xFF789783), onSecondary = Color.White,
+                primaryContainer = Color(0xFFE0EBE2), onPrimaryContainer = Color(0xFF173F31),
+                secondaryContainer = Color(0xFFE6EEE7), onSecondaryContainer = Color(0xFF203A2C),
+                background = Color(0xFFF6F7F2), onBackground = Color(0xFF202923),
+                surface = Color.White, onSurface = Color(0xFF202923),
+                surfaceVariant = Color(0xFFEBF0EA), onSurfaceVariant = Color(0xFF59665D),
+                outline = Color(0xFF7C897F), error = Color(0xFFB3261E)
             )
             MaterialTheme(colorScheme = colors) {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, themeMode, { themeMode = it }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
+                    TrackPenseApp(dao, themeMode, { themeMode = it; preferences.edit().putString("theme_mode", it).apply() }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
                         resetInProgress = true
                         lifecycleScope.launch {
                             // Wait for any sync already in progress before clearing the database or workbook.
