@@ -560,15 +560,20 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double) {
-    var period by remember { mutableStateOf("This month") }
     val today = LocalDate.now()
-    val monthStart = today.withDayOfMonth(1)
-    val yearStart = today.withDayOfYear(1)
+    val years = (transactions.mapNotNull { runCatching { LocalDate.parse(it.transactionDate.take(10)).year }.getOrNull() } + today.year).distinct().sortedDescending()
+    val months = (1..12).map { it to java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) }
+    var level by remember { mutableStateOf("Overall") }
+    var selectedYear by remember { mutableIntStateOf(today.year) }
+    var selectedMonth by remember { mutableIntStateOf(today.monthValue) }
+    var yearMenu by remember { mutableStateOf(false) }
+    var monthMenu by remember { mutableStateOf(false) }
+
     val periodTransactions = transactions.filter { transaction ->
         val date = runCatching { LocalDate.parse(transaction.transactionDate.take(10)) }.getOrNull()
-        when (period) {
-            "This month" -> date != null && !date.isBefore(monthStart) && !date.isAfter(today)
-            "This year" -> date != null && !date.isBefore(yearStart) && !date.isAfter(today)
+        when (level) {
+            "Yearly" -> date?.year == selectedYear
+            "Monthly" -> date?.year == selectedYear && date.monthValue == selectedMonth
             else -> true
         }
     }
@@ -576,7 +581,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     val periodExpenses = periodTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
     val periodInvestments = periodTransactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
     val netSavings = periodIncome - periodExpenses - periodInvestments
-    val savingsRate = if (periodIncome > 0.0) (netSavings / periodIncome * 100.0).coerceIn(-999.0, 100.0) else 0.0
+    val savingsRate = if (periodIncome > 0.0) netSavings / periodIncome * 100.0 else 0.0
     val categoryGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { it.category.ifBlank { "Other" } }
         .mapValues { entry -> entry.value.sumOf { it.amount } }
@@ -585,26 +590,81 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         .groupBy { it.accountName.ifBlank { "Cash" } }
         .mapValues { entry -> entry.value.sumOf { it.amount } }
         .toList().sortedByDescending { it.second }.take(5)
-    val monthBuckets = (5 downTo 0).map { offset ->
-        val month = java.time.YearMonth.from(today).minusMonths(offset.toLong())
-        val monthTransactions = transactions.filter { it.transactionDate.startsWith(month.toString()) }
-        Triple(month.format(DateTimeFormatter.ofPattern("MMM")), monthTransactions.filter { it.transactionType == "income" }.sumOf { it.amount },
-            monthTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount })
+
+    val trendBuckets: List<Triple<String, Double, Double>> = when (level) {
+        "Yearly" -> (1..12).map { month ->
+            val prefix = "%04d-%02d".format(selectedYear, month)
+            val data = transactions.filter { it.transactionDate.startsWith(prefix) }
+            Triple(java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()),
+                data.filter { it.transactionType == "income" }.sumOf { it.amount },
+                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+        }
+        "Monthly" -> (0..4).map { week ->
+            val startDay = week * 7 + 1
+            val endDay = minOf(startDay + 6, java.time.YearMonth.of(selectedYear, selectedMonth).lengthOfMonth())
+            val data = periodTransactions.filter { item ->
+                val day = runCatching { LocalDate.parse(item.transactionDate.take(10)).dayOfMonth }.getOrNull()
+                day != null && day in startDay..endDay
+            }
+            Triple("Week ${week + 1}", data.filter { it.transactionType == "income" }.sumOf { it.amount },
+                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+        }
+        else -> years.take(6).reversed().map { year ->
+            val data = transactions.filter { it.transactionDate.startsWith(year.toString()) }
+            Triple(year.toString(), data.filter { it.transactionType == "income" }.sumOf { it.amount },
+                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+        }
     }
-    val maxMonthly = monthBuckets.maxOfOrNull { maxOf(it.second, it.third) }?.coerceAtLeast(1.0) ?: 1.0
+    val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third) }?.coerceAtLeast(1.0) ?: 1.0
     val totalCategorySpend = categoryGroups.sumOf { it.second }.coerceAtLeast(1.0)
-    val averageMonthlySpend = monthBuckets.map { it.third }.filter { it > 0.0 }.let { values ->
-        if (values.isEmpty()) 0.0 else values.average()
+    val averageMonthlySpend = when (level) {
+        "Monthly" -> periodExpenses
+        "Yearly" -> periodExpenses / 12.0
+        else -> {
+            val count = years.size.coerceAtLeast(1)
+            periodExpenses / count
+        }
+    }
+    val periodLabel = when (level) {
+        "Yearly" -> selectedYear.toString()
+        "Monthly" -> "${months[selectedMonth - 1].second} $selectedYear"
+        else -> "All recorded time"
     }
     val money = moneyFormat()
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        item { PageHeader("Analytics", "Your money patterns, at a glance") }
+        item { PageHeader("Analytics", "Explore your finances by time period") }
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("This month", "This year", "All time").forEachIndexed { index, option ->
-                    SegmentedButton(selected = period == option, onClick = { period = option }, shape = SegmentedButtonDefaults.itemShape(index, 3)) {
-                        Text(option, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                listOf("Overall", "Yearly", "Monthly").forEachIndexed { index, option ->
+                    SegmentedButton(selected = level == option, onClick = { level = option }, shape = SegmentedButtonDefaults.itemShape(index, 3)) {
+                        Text(option, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+        if (level != "Overall") {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(onClick = { yearMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Year: $selectedYear")
+                            Icon(Icons.Default.ArrowDropDown, null)
+                        }
+                        DropdownMenu(expanded = yearMenu, onDismissRequest = { yearMenu = false }) {
+                            years.forEach { year -> DropdownMenuItem(text = { Text(year.toString()) }, onClick = { selectedYear = year; yearMenu = false }) }
+                        }
+                    }
+                    if (level == "Monthly") {
+                        Box(Modifier.weight(1.25f)) {
+                            OutlinedButton(onClick = { monthMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(months[selectedMonth - 1].second.take(3))
+                                Icon(Icons.Default.ArrowDropDown, null)
+                            }
+                            DropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
+                                months.forEach { (number, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { selectedMonth = number; monthMenu = false }) }
+                            }
+                        }
                     }
                 }
             }
@@ -614,7 +674,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("NET SAVINGS", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Text(money.format(netSavings), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("Income minus expenses and investments", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
+                    Text(periodLabel + " · Income minus expenses and investments", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(color = Color.White.copy(alpha = .2f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
@@ -637,22 +697,24 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
         item { MetricCard("Investments", money.format(periodInvestments), Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
         item {
-            AnalyticsCard(title = "Income vs expenses", subtitle = "Last 6 months") {
-                monthBuckets.forEach { (label, monthIncome, monthExpense) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.width(38.dp), color = Muted, style = MaterialTheme.typography.labelSmall)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
-                                    Box(Modifier.fillMaxWidth((monthIncome / maxMonthly).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
-                                }
-                                Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
-                                    Box(Modifier.fillMaxWidth((monthExpense / maxMonthly).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
-                                }
+            AnalyticsCard(title = "Income vs expenses", subtitle = when (level) {
+                "Yearly" -> "Monthly breakdown · $selectedYear"
+                "Monthly" -> "Weekly breakdown · $periodLabel"
+                else -> "Yearly breakdown · recent years"
+            }) {
+                trendBuckets.forEach { (label, bucketIncome, bucketExpense) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.width(48.dp), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                Box(Modifier.fillMaxWidth((bucketIncome / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text(money.format(monthExpense), modifier = Modifier.width(82.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
+                                Box(Modifier.fillMaxWidth((bucketExpense / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
+                            }
                         }
+                        Spacer(Modifier.width(7.dp))
+                        Text(money.format(bucketExpense), modifier = Modifier.width(78.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -662,10 +724,9 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
-            AnalyticsCard(title = "Top spending categories", subtitle = if (period == "All time") "Across all recorded expenses" else period) {
-                if (categoryGroups.isEmpty()) {
-                    Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                } else categoryGroups.forEach { (category, amount) ->
+            AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
+                if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                else categoryGroups.forEach { (category, amount) ->
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium)
@@ -679,7 +740,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
-            AnalyticsCard(title = "Spending by account", subtitle = "Where expenses are recorded") {
+            AnalyticsCard(title = "Spending by account", subtitle = periodLabel) {
                 if (accountGroups.isEmpty()) Text("Account breakdown will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 else accountGroups.forEach { (account, amount) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -690,7 +751,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
-            AnalyticsCard(title = "Quick insights", subtitle = "Based on the selected period") {
+            AnalyticsCard(title = "Quick insights", subtitle = periodLabel) {
                 InsightLine("Average monthly expenses", money.format(averageMonthlySpend))
                 InsightLine("Highest spending category", categoryGroups.firstOrNull()?.first ?: "Not enough data")
                 InsightLine("Investment contributions", money.format(periodInvestments))
