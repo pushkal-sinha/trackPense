@@ -358,18 +358,22 @@ private fun TrackPenseApp(
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
-                                val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
+                                val stamp = LocalDateTime.now().toString(); val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
+                                dao.updateInvestmentValue(holding.investmentId, latest.value, stamp)
                                 dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
                             } }
                             AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
-                                val stamp = LocalDateTime.now().toString(); dao.updateDebtBalance(debt.debtId, amount, amount <= 0.0, stamp)
+                                val stamp = LocalDateTime.now().toString(); val latest = (debtValuations.filter { it.debtId == debt.debtId } + DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
+                                dao.updateDebtBalance(debt.debtId, latest.outstandingAmount, latest.outstandingAmount <= 0.0, stamp)
                                 dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)); onDataChanged()
                             } }) { debt, payment ->
                                 scope.launch {
                                     val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
                                     val stamp = LocalDateTime.now().toString()
-                                    dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
-                                    dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = remaining, createdAt = stamp))
+                                    val paymentDate = LocalDate.now().toString()
+                                    val latest = (debtValuations.filter { it.debtId == debt.debtId } + DebtValuationEntity(debtId = debt.debtId, asOnDate = paymentDate, outstandingAmount = remaining, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
+                                    dao.updateDebtBalance(debt.debtId, latest.outstandingAmount, latest.outstandingAmount <= 0.0, stamp)
+                                    dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = paymentDate, outstandingAmount = remaining, createdAt = stamp))
                                     dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
                                     onDataChanged()
                                 }
