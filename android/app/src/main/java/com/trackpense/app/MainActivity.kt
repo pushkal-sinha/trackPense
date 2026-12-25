@@ -233,6 +233,7 @@ private fun TrackPenseApp(
     onChooseFolder: () -> Unit,
     onChooseExistingWorkbook: () -> Unit,
     appLockEnabled: Boolean,
+    onResetAppData: () -> Unit,
     onAppLockChange: (Boolean) -> Unit
 ) {
     var tab by remember { mutableStateOf(AppTab.HOME) }
@@ -246,6 +247,7 @@ private fun TrackPenseApp(
     var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
     var createWorkbookAfterWizard by remember { mutableStateOf(false) }
     var showSetupWizard by remember { mutableStateOf(false) }
+    var resetSetupInProgress by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
@@ -410,7 +412,12 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
+                                resetSetupInProgress = true
+                                onResetAppData()
+                                showWorkbookSetup = false
+                                showSetupWizard = true
+                            })
                         }
                     }
                 }
@@ -444,7 +451,12 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName)
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
+                                resetSetupInProgress = true
+                                onResetAppData()
+                                showWorkbookSetup = false
+                                showSetupWizard = true
+                            })
                         }
                     }
                 }
@@ -502,6 +514,10 @@ private fun TrackPenseApp(
             onAppLockChange = onAppLockChange,
             onComplete = {
                 showSetupWizard = false
+                if (resetSetupInProgress) {
+                    resetSetupInProgress = false
+                    showWorkbookSetup = true
+                }
                 if (createWorkbookAfterWizard) {
                     createWorkbookAfterWizard = false
                     onChooseFolder()
