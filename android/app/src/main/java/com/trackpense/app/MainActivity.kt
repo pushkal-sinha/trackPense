@@ -138,6 +138,9 @@ class MainActivity : ComponentActivity() {
         workbookFolderUri = getSharedPreferences("trackpense", MODE_PRIVATE)
             .getString("workbook_folder_uri", null)?.let(Uri::parse)
         workbookFileUri = preferences.getString("workbook_file_uri", null)?.let(Uri::parse)
+        if (workbookFolderUri != null || workbookFileUri != null) {
+            workbookStatus = "Workbook connected. Checking for updates…"
+        }
         val existingWorkbookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
