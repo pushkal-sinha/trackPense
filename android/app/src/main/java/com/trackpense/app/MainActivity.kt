@@ -41,7 +41,7 @@ private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), INSIGHTS("Analytics"), SETTINGS("Settings")
+    HOME("Home"), ACTIVITY("Activity"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), INSIGHTS("Analytics"), SETTINGS("Settings")
 }
 
 class MainActivity : ComponentActivity() {
@@ -144,11 +144,13 @@ private fun TrackPenseApp(
     var showAccount by remember { mutableStateOf(false) }
     var showAsset by remember { mutableStateOf(false) }
     var showInvestment by remember { mutableStateOf(false) }
+    var showDebt by remember { mutableStateOf(false) }
     var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
     val investmentHoldings by dao.observeInvestments().collectAsState(initial = emptyList())
+    val debts by dao.observeDebts().collectAsState(initial = emptyList())
     var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
 
     suspend fun refreshAccounts() { accounts = dao.allAccounts() }
@@ -170,6 +172,7 @@ private fun TrackPenseApp(
                         AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
                         AppTab.ASSETS -> Icons.Default.Inventory2
                         AppTab.INVESTMENTS -> Icons.Default.TrendingUp
+                        AppTab.DEBTS -> Icons.Default.CreditCard
                         AppTab.INSIGHTS -> Icons.Default.BarChart
                         AppTab.SETTINGS -> Icons.Default.Settings
                     }
@@ -183,7 +186,7 @@ private fun TrackPenseApp(
             }
         },
         floatingActionButton = {
-            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS) {
+            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS) {
                 FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
                     Icon(Icons.Default.Add, contentDescription = "Add transaction")
                 }
@@ -206,6 +209,15 @@ private fun TrackPenseApp(
                 onDataChanged()
             } }
             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier.padding(padding), investmentHoldings, { showInvestment = true }) { holding, value -> scope.launch { dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged() } }
+            AppTab.DEBTS -> DebtsScreen(Modifier.padding(padding), debts, onAdd = { showDebt = true }) { debt, payment ->
+                scope.launch {
+                    val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
+                    val stamp = LocalDateTime.now().toString()
+                    dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
+                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                    onDataChanged()
+                }
+            }
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
             AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged)
         }
@@ -252,6 +264,16 @@ private fun TrackPenseApp(
                 val stamp = LocalDateTime.now().toString()
                 dao.insertInvestment(InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, createdAt = stamp, updatedAt = stamp))
                 showInvestment = false
+                onDataChanged()
+            }
+        }
+    }
+    if (showDebt) {
+        AddDebtDialog(onDismiss = { showDebt = false }) { title, direction, person, amount, start, due, rate, notes ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertDebt(DebtEntity(title = title, direction = direction, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp))
+                showDebt = false
                 onDataChanged()
             }
         }
@@ -565,6 +587,56 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
 private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
     var value by remember(holding.investmentId) { mutableStateOf(holding.currentValue.toString()) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value") }, text = { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }, confirmButton = { Button(onClick = { value.toDoubleOrNull()?.takeIf { it >= 0 }?.let(onSave) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+@Composable
+private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, onAdd: () -> Unit, onRepay: (DebtEntity, Double) -> Unit) {
+    var selected by remember { mutableStateOf<DebtEntity?>(null) }
+    val owe = debts.filter { it.direction == "I owe" }.sumOf { it.outstandingAmount }
+    val owed = debts.filter { it.direction == "Owed to me" }.sumOf { it.outstandingAmount }
+    val money = moneyFormat()
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item { PageHeader("Debts", "Track money you owe and money owed to you") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add debt") } } }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { MetricCard("You owe", money.format(owe), Icons.Default.ArrowUpward, Red, Modifier.weight(1f)); MetricCard("Owed to you", money.format(owed), Icons.Default.ArrowDownward, Green, Modifier.weight(1f)) } }
+        item { MetricCard("Net position", money.format(owed - owe), Icons.Default.AccountBalance, if (owed >= owe) Green else Red, Modifier.fillMaxWidth()) }
+        if (debts.isEmpty()) item { EmptyState("No debts recorded", "Add a loan, borrowed amount, money lent to someone, or an amount due to you.") }
+        items(debts, key = { it.debtId }) { debt ->
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(debt.title, fontWeight = FontWeight.SemiBold); Text(debt.direction + if (debt.personOrInstitution.isNotBlank()) " · " + debt.personOrInstitution else "", color = Muted, style = MaterialTheme.typography.bodySmall) }; Text(money.format(debt.outstandingAmount), fontWeight = FontWeight.Bold) }
+                    Text("Original: " + money.format(debt.originalAmount) + if (debt.dueDate.isNotBlank()) " · Due " + debt.dueDate else "", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    if (debt.interestRate > 0) Text("Interest: " + debt.interestRate + "%", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    if (debt.notes.isNotBlank()) Text(debt.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { selected = debt }) { Text(if (debt.direction == "I owe") "Record repayment" else "Record received") } }
+                }
+            }
+        }
+    }
+    selected?.let { debt -> DebtPaymentDialog(debt, onDismiss = { selected = null }) { amount -> onRepay(debt, amount); selected = null } }
+}
+
+@Composable
+private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String, Double, String, String, Double, String) -> Unit) {
+    var title by remember { mutableStateOf("") }; var direction by remember { mutableStateOf("I owe") }; var person by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }; var start by remember { mutableStateOf(LocalDate.now().toString()) }; var due by remember { mutableStateOf("") }
+    var rate by remember { mutableStateOf("0") }; var notes by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add debt") }, text = {
+        Column(Modifier.heightIn(max = 540.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("I owe", "Owed to me").forEach { value -> FilterChip(selected = direction == value, onClick = { direction = value }, label = { Text(value) }) } }
+            OutlinedTextField(title, { title = it }, label = { Text("Loan / debt name") }, singleLine = true)
+            OutlinedTextField(person, { person = it }, label = { Text("Person / bank / institution") }, singleLine = true)
+            OutlinedTextField(amount, { amount = it }, label = { Text("Original amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(start, { start = it }, label = { Text("Start date (YYYY-MM-DD)") }, singleLine = true)
+            OutlinedTextField(due, { due = it }, label = { Text("Due date (optional)") }, singleLine = true)
+            OutlinedTextField(rate, { rate = it }, label = { Text("Annual interest rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") })
+        }
+    }, confirmButton = { Button(onClick = { val value = amount.toDoubleOrNull(); val interest = rate.toDoubleOrNull(); if (title.isNotBlank() && value != null && value > 0 && interest != null && interest >= 0 && runCatching { LocalDate.parse(start) }.isSuccess && (due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess)) onSave(title.trim(), direction, person.trim(), value, start, due, interest, notes.trim()) }) { Text("Save debt") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun DebtPaymentDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+    var amount by remember(debt.debtId) { mutableStateOf(debt.outstandingAmount.toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (debt.direction == "I owe") "Record repayment" else "Record amount received") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Outstanding: " + moneyFormat().format(debt.outstandingAmount)); OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) } }, confirmButton = { Button(onClick = { amount.toDoubleOrNull()?.takeIf { it > 0 && it <= debt.outstandingAmount }?.let(onSave) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
 private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: () -> Unit, onArchive: (AssetEntity) -> Unit) {
