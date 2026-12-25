@@ -76,6 +76,10 @@ interface TrackPenseDao {
     @Query("SELECT * FROM transactions WHERE synced = 0")
     suspend fun pendingTransactions(): List<TransactionEntity>
 
+    // Re-send the complete local history on manual sync. The sheet uses stable IDs to upsert safely.
+    @Query("SELECT * FROM transactions ORDER BY transactionDate, transactionTime")
+    suspend fun allTransactions(): List<TransactionEntity>
+
     @Query("UPDATE transactions SET synced = 1 WHERE transactionId IN (:ids)")
     suspend fun markSynced(ids: List<String>)
 
