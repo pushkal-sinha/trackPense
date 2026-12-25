@@ -1668,19 +1668,20 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
         val valuation = valuations.filter { it.investmentId == holding.investmentId }
             .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
         val addedSinceValuation = entries.filter { entry ->
-            valuation == null || entry.transactionDate > valuation.asOnDate ||
-                (entry.transactionDate == valuation.asOnDate && entry.createdAt > valuation.createdAt)
+            valuation != null && (entry.transactionDate > valuation.asOnDate ||
+                (entry.transactionDate == valuation.asOnDate && entry.createdAt > valuation.createdAt))
         }.sumOf { it.amount }
         val totalInvested = holding.initialInvestedAmount + entries.sumOf { it.amount }
-        // Before the first manual valuation, portfolio value starts at the invested principal.
-        // This also repairs older auto-created holdings whose opening/current values were saved as zero.
-        val hasRecordedValuation = valuation != null
-        val baselineValue = if (!hasRecordedValuation && holding.currentValue == 0.0) totalInvested
-            else if (hasRecordedValuation && valuation!!.value == 0.0 && holding.currentValue == 0.0 && totalInvested > 0.0)
-                totalInvested
-            else holding.currentValue
-        holding.copy(initialInvestedAmount = totalInvested,
-            currentValue = baselineValue + addedSinceValuation)
+        // Without a valuation, contributions are already included in totalInvested.
+        // With a valuation, only contributions recorded after that valuation are added.
+        val calculatedCurrentValue = if (valuation != null) {
+            valuation.value + addedSinceValuation
+        } else if (holding.currentValue > 0.0) {
+            holding.currentValue + entries.sumOf { it.amount }
+        } else {
+            totalInvested
+        }
+        holding.copy(initialInvestedAmount = totalInvested, currentValue = calculatedCurrentValue)
     }
     val invested = displayed.sumOf { it.initialInvestedAmount }
     val current = displayed.sumOf { it.currentValue }
