@@ -397,7 +397,6 @@ object WorkbookSync {
                     writeNetWorth(book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
                     writeRecurring(book.getSheet("Recurring"), recurringMaster)
                     writeDashboard(book.getSheet("Dashboard"), transactions, accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster)
-                    applyWorkbookStyling(book)
                     val profileDataRow = book.getSheet("Profile").getRow(0) ?: book.getSheet("Profile").createRow(0)
                     profileDataRow.createCell(0).setCellValue("User Name")
                     profileDataRow.createCell(1).setCellValue(context.getSharedPreferences("trackpense", Context.MODE_PRIVATE).getString("profile_name", "") ?: "")
@@ -408,6 +407,7 @@ object WorkbookSync {
                     writeDebts(book.getSheet("Debts"), dao.allDebts())
                     writeInvestmentValuations(book.getSheet("Investment Valuations"), dao.allInvestmentValuations(), dao.allInvestments())
                     writeDebtValuations(book.getSheet("Debt History"), dao.allDebtValuations(), dao.allDebts())
+                    applyWorkbookStyling(book)
 
                     if (file == null) {
                         file = folder!!.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
