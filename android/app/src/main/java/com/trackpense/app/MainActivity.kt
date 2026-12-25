@@ -68,6 +68,19 @@ private val Red = Color(0xFFB96550)
 private val Gold = Color(0xFFB28A43)
 private val TransferBlue = Color(0xFF3986D7)
 
+private fun blendCardColor(base: Color, accent: Color): Color = Color(
+    red = base.red * 0.92f + accent.red * 0.08f,
+    green = base.green * 0.92f + accent.green * 0.08f,
+    blue = base.blue * 0.92f + accent.blue * 0.08f,
+    alpha = 1f
+)
+
+@Composable
+private fun cardSurfaceColor(): Color = blendCardColor(
+    MaterialTheme.colorScheme.surface,
+    MaterialTheme.colorScheme.primary
+)
+
 @Composable
 private fun transactionTypeColor(type: String): Color = when (type) {
     "income" -> Green
@@ -459,7 +472,7 @@ private fun TrackPenseApp(
         bottomBar = {
             if (!tabletLayout) {
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = cardSurfaceColor(),
                     tonalElevation = 4.dp,
                     windowInsets = WindowInsets.navigationBars
                 ) {
@@ -714,7 +727,7 @@ private fun TrackPenseApp(
 
     if (!recurringCatchUpReady) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-            Card(Modifier.fillMaxWidth().padding(horizontal = 32.dp), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(Modifier.fillMaxWidth().padding(horizontal = 32.dp), shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
                 Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(48.dp), strokeWidth = 4.dp)
                     Text("Updating your finances", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -774,7 +787,7 @@ private fun TrackPenseApp(
                 }
             },
             confirmButton = {},
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = cardSurfaceColor()
         )
     }
 
@@ -928,7 +941,7 @@ private fun RecurringScreen(
         }
         if (schedules.isEmpty()) item { EmptyState("No recurring transactions", "Set up a monthly SIP, salary, rent, EMI or any other repeating transaction.") }
         items(schedules, key = { it.recurringId }) { item ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(item.category), null, tint = Green) }
@@ -1102,7 +1115,7 @@ private fun RecurringTransactionDialog(
             ) { Text(if (initial == null) "Create schedule" else "Save changes") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = cardSurfaceColor()
     )
 }
 
@@ -1338,9 +1351,9 @@ private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.g
     Card(
         modifier,
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -1600,7 +1613,7 @@ private fun TransactionRow(t: TransactionEntity) {
         "income", "expense", "investment" -> categoryIcon(t.category)
         else -> Icons.Default.SwapHoriz
     }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = tint)
@@ -1630,7 +1643,7 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
             }
         }
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text("TOTAL ACCOUNT BALANCE", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
                     val total = accounts.sumOf { account ->
@@ -1665,7 +1678,7 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
                     else -> 0.0
                 }
             }
-            Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
+            Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Row(Modifier.fillMaxWidth().clickable { onAccountClick(account) }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.AccountBalance, null, tint = Green)
@@ -1732,7 +1745,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
         item { MetricCard("Profit / loss", moneyFormat().format(current - invested), Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
         if (holdings.isEmpty()) item { EmptyState("No investments yet", "Add each holding and enter the amount already invested before starting TrackPense.") }
         items(displayed, key = { it.investmentId }) { holding ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(holding.category), null, tint = Green) }
@@ -1803,7 +1816,7 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
         item { MetricCard("Net position", money.format(owed - owe), Icons.Default.AccountBalance, if (owed >= owe) Green else Red, Modifier.fillMaxWidth()) }
         if (debts.isEmpty()) item { EmptyState("No debts recorded", "Add a loan, borrowed amount, money lent to someone, or an amount due to you.") }
         items(debts, key = { it.debtId }) { debt ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(debt.debtType), null, tint = Green) }
@@ -1884,7 +1897,7 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
   item { MetricCard("Total asset value", moneyFormat().format(total), Icons.Default.Inventory2, Green, Modifier.fillMaxWidth()) }
   if (assets.isEmpty()) item { EmptyState("No assets yet", "Add property, gold, vehicles, deposits or any custom asset.") }
   items(assets, key = { it.assetId }) { asset ->
-   Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))) {
+   Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
      Row(verticalAlignment = Alignment.CenterVertically) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2061,7 +2074,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = GreenDeep)) {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
                 Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("NET SAVINGS", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Text(money.format(netSavings), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -2173,7 +2186,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
 
 @Composable
 private fun AnalyticsCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -2212,7 +2225,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             PageHeader("Settings", "Personalise and manage your finance tracker")
         }
         item {
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Person, null, tint = Green)
                     Spacer(Modifier.width(12.dp))
@@ -2227,7 +2240,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())
             ) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2268,7 +2281,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())
             ) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2316,7 +2329,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
@@ -2338,7 +2351,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             Text("RESET", color = Red, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Reset app data", fontWeight = FontWeight.SemiBold)
                     Text("Erase all accounts, transactions, investments, debts, assets, history and app preferences from this device, then start the setup wizard again.", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -2358,7 +2371,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())
             ) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2560,7 +2573,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
 }
 @Composable
 private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, status: String) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Green)
             Spacer(Modifier.width(13.dp))
@@ -2575,7 +2588,7 @@ private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 
 @Composable
 private fun EmptyState(title: String, subtitle: String) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Inbox, null, tint = Green, modifier = Modifier.size(30.dp))
             Text(title, fontWeight = FontWeight.SemiBold)
@@ -2800,7 +2813,7 @@ private fun TransactionDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = cardSurfaceColor()
     )
 }
 @Composable
