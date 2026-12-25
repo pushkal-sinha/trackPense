@@ -96,7 +96,7 @@ private fun transactionTypeColor(type: String): Color = when (type) {
 }
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), INSIGHTS("Analytics"), ACTIVITY("Activity"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), SETTINGS("Settings")
+    HOME("Home"), INSIGHTS("Analytics"), ACTIVITY("Transactions"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), SETTINGS("Settings")
 }
 
 private fun categoryIcon(category: String) = when (category.lowercase()) {
@@ -483,7 +483,7 @@ private fun TrackPenseApp(
                 ) {
                     NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
                     NavigationBarItem(selected = tab == AppTab.INSIGHTS, onClick = { tab = AppTab.INSIGHTS }, icon = { Icon(Icons.Default.BarChart, contentDescription = "Analytics") }, label = { Text("Analytics") })
-                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Activity") }, label = { Text("Activity") })
+                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Transactions") }, label = { Text("Transactions") })
                     NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.INSIGHTS, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") })
                 }
             }
