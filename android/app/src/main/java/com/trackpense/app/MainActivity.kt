@@ -643,8 +643,6 @@ private fun HomeScreen(
         }
         if (syncMessage.isNotBlank()) item { Text(syncMessage, color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
-}
-
     recentEditTarget?.let { transaction ->
         TransactionDialog(accounts = accounts, onDismiss = { recentEditTarget = null }, initial = transaction) { type, amount, category, account, target, note, date ->
             onUpdateTransaction(transaction.copy(
