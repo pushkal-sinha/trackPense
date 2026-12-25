@@ -143,10 +143,12 @@ private fun TrackPenseApp(
     var showEntry by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showAsset by remember { mutableStateOf(false) }
+    var showInvestment by remember { mutableStateOf(false) }
     var showWorkbookSetup by remember { mutableStateOf(workbookStatus.startsWith("Choose a folder")) }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
+    val investmentHoldings by dao.observeInvestments().collectAsState(initial = emptyList())
     var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
 
     suspend fun refreshAccounts() { accounts = dao.allAccounts() }
@@ -167,6 +169,7 @@ private fun TrackPenseApp(
                         AppTab.ACTIVITY -> Icons.Default.ReceiptLong
                         AppTab.ACCOUNTS -> Icons.Default.AccountBalanceWallet
                         AppTab.ASSETS -> Icons.Default.Inventory2
+                        AppTab.INVESTMENTS -> Icons.Default.TrendingUp
                         AppTab.INSIGHTS -> Icons.Default.BarChart
                         AppTab.SETTINGS -> Icons.Default.Settings
                     }
@@ -180,7 +183,7 @@ private fun TrackPenseApp(
             }
         },
         floatingActionButton = {
-            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS) {
+            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS) {
                 FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
                     Icon(Icons.Default.Add, contentDescription = "Add transaction")
                 }
@@ -202,6 +205,7 @@ private fun TrackPenseApp(
                 dao.archiveAsset(asset.assetId, LocalDateTime.now().toString())
                 onDataChanged()
             } }
+            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier.padding(padding), investmentHoldings, { showInvestment = true }) { holding, value -> scope.launch { dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged() } }
             AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), transactions, income, expenses, investments)
             AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged)
         }
@@ -242,6 +246,16 @@ private fun TrackPenseApp(
         }
     }
 
+    if (showInvestment) {
+        AddInvestmentDialog(onDismiss = { showInvestment = false }) { name, category, initial, current ->
+            scope.launch {
+                val stamp = LocalDateTime.now().toString()
+                dao.insertInvestment(InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, createdAt = stamp, updatedAt = stamp))
+                showInvestment = false
+                onDataChanged()
+            }
+        }
+    }
     if (showAsset) {
         AssetDialog(onDismiss = { showAsset = false }) { name, category, purchaseDate, purchaseValue, currentValue, ownership, location, notes ->
             scope.launch {
@@ -504,6 +518,54 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
     }
 }
 
+@Composable
+private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, onAdd: () -> Unit, onUpdate: (InvestmentEntity, Double) -> Unit) {
+    var selected by remember { mutableStateOf<InvestmentEntity?>(null) }
+    val invested = holdings.sumOf { it.initialInvestedAmount }
+    val current = holdings.sumOf { it.currentValue }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { PageHeader("Investments", "Track invested amount and current value") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add investment") } } }
+        item { MetricCard("Current portfolio value", moneyFormat().format(current), Icons.Default.TrendingUp, Green, Modifier.fillMaxWidth()) }
+        item { MetricCard("Total invested", moneyFormat().format(invested), Icons.Default.AccountBalance, Gold, Modifier.fillMaxWidth()) }
+        item { MetricCard("Profit / loss", moneyFormat().format(current - invested), Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
+        if (holdings.isEmpty()) item { EmptyState("No investments yet", "Add each holding and enter the amount already invested before starting TrackPense.") }
+        items(holdings, key = { it.investmentId }) { holding ->
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(holding.name, fontWeight = FontWeight.SemiBold)
+                    Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("Invested: " + moneyFormat().format(holding.initialInvestedAmount))
+                    Text("Current: " + moneyFormat().format(holding.currentValue))
+                    Text("P/L: " + moneyFormat().format(holding.currentValue - holding.initialInvestedAmount), color = if (holding.currentValue >= holding.initialInvestedAmount) Green else Red)
+                    TextButton(onClick = { selected = holding }) { Text("Update current value") }
+                }
+            }
+        }
+    }
+    selected?.let { item -> UpdateHoldingValueDialog(item, { selected = null }) { value -> onUpdate(item, value); selected = null } }
+}
+
+@Composable
+private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Double) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Mutual Fund") }
+    var initial by remember { mutableStateOf("0") }
+    var current by remember { mutableStateOf("0") }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add investment") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Investment / fund name") }, singleLine = true)
+            OutlinedTextField(category, { category = it }, label = { Text("Type (e.g. Mutual Fund, Stocks, FD)") }, singleLine = true)
+            OutlinedTextField(initial, { initial = it }, label = { Text("Already invested (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+            OutlinedTextField(current, { current = it }, label = { Text("Current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+        }
+    }, confirmButton = { Button(onClick = { val a = initial.toDoubleOrNull(); val b = current.toDoubleOrNull(); if (name.isNotBlank() && category.isNotBlank() && a != null && b != null && a >= 0 && b >= 0) onSave(name.trim(), category.trim(), a, b) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+    var value by remember(holding.investmentId) { mutableStateOf(holding.currentValue.toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value") }, text = { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }, confirmButton = { Button(onClick = { value.toDoubleOrNull()?.takeIf { it >= 0 }?.let(onSave) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
 @Composable
 private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: () -> Unit, onArchive: (AssetEntity) -> Unit) {
  val total = assets.sumOf { it.currentValue }
