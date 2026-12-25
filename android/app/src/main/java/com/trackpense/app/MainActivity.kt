@@ -265,7 +265,15 @@ class MainActivity : ComponentActivity() {
                             resetInProgress = false
                             val resetMessage = if (workbookDeleted) "App data and connected workbook reset." else "App data reset, but the workbook could not be deleted. Delete it from your files before reconnecting."
                             Toast.makeText(this@MainActivity, resetMessage, Toast.LENGTH_LONG).show()
-                            onResetComplete()
+                            // Restart the app so the next launch starts from a clean setup state.
+                            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                            if (launchIntent != null) {
+                                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                startActivity(launchIntent)
+                                finish()
+                            } else {
+                                onResetComplete()
+                            }
                         }
                     }) { enabled ->
                         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
