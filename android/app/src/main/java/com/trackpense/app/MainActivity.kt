@@ -363,7 +363,7 @@ private fun TrackPenseApp(
             }
         }
     ) { padding ->
-        Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFDDEBE2), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background), endY = 720f)).padding(padding)) {
+        Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.lerp(MaterialTheme.colorScheme.background, Sage, 0.42f), Color.lerp(MaterialTheme.colorScheme.background, Sage, 0.14f), MaterialTheme.colorScheme.background), endY = 560f)).padding(padding)) {
             if (tabletLayout) {
                 Column(
                     Modifier.width(if (tabletSidebarExpanded) 252.dp else 76.dp).fillMaxHeight()
