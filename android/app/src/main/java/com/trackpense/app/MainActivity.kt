@@ -332,8 +332,56 @@ private fun TrackPenseApp(
     var createWorkbookAfterWizard by remember { mutableStateOf(false) }
     var showSetupWizard by remember { mutableStateOf(false) }
     var resetSetupInProgress by remember { mutableStateOf(false) }
+    var recurringCatchUpReady by remember { mutableStateOf(false) }
+    var recurringCatchUpProgress by remember { mutableIntStateOf(0) }
+    var recurringCatchUpTotal by remember { mutableIntStateOf(0) }
+    var recurringCatchUpMessage by remember { mutableStateOf("Checking your scheduled transactions…") }
     val scope = rememberCoroutineScope()
     val transactions by dao.observeTransactions().collectAsState(initial = emptyList())
+    val recurringTransactions by dao.observeRecurringTransactions().collectAsState(initial = emptyList())
+    LaunchedEffect(Unit) {
+        try {
+            val today = LocalDate.now()
+            val schedules = dao.allRecurringTransactions().filter { it.isActive }
+            val counts = schedules.map { schedule ->
+                var due = LocalDate.parse(schedule.nextDueDate)
+                var count = 0
+                while (!due.isAfter(today)) { count++; due = nextMonthlyOccurrence(due, schedule.recurrenceDay) }
+                schedule to count
+            }
+            recurringCatchUpTotal = counts.sumOf { it.second }
+            if (recurringCatchUpTotal > 0) {
+                recurringCatchUpMessage = "Adding missed recurring transactions"
+                counts.forEach { pair ->
+                    var due = LocalDate.parse(pair.first.nextDueDate)
+                    var current = pair.first
+                    repeat(pair.second) {
+                        val stamp = LocalDateTime.now().toString()
+                        val transactionNotes = if (current.transactionType == "transfer") "To: " + current.targetAccount + " · " + current.notes else current.notes
+                        dao.insertTransaction(TransactionEntity(
+                            transactionId = current.recurringId + "_" + due.toString(),
+                            transactionDate = due.toString(), transactionTime = "09:00:00",
+                            createdAt = stamp, updatedAt = stamp, transactionType = current.transactionType,
+                            amount = current.amount, currency = current.currency,
+                            accountId = current.accountId, accountName = current.accountName,
+                            category = current.category, merchantOrPayee = current.category,
+                            notes = transactionNotes, isRecurring = true, recurrenceRule = current.recurringId
+                        ))
+                        val next = nextMonthlyOccurrence(due, current.recurrenceDay)
+                        current = current.copy(nextDueDate = next.toString(), updatedAt = stamp)
+                        dao.insertRecurringTransaction(current)
+                        due = next
+                        recurringCatchUpProgress++
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            recurringCatchUpMessage = "A scheduled update could not be completed. It will be checked again next time."
+            android.util.Log.e("TrackPense", "Recurring transaction catch-up failed", error)
+        } finally {
+            recurringCatchUpReady = true
+        }
+    }
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
     val investmentHoldings by dao.observeInvestments().collectAsState(initial = emptyList())
     val debts by dao.observeDebts().collectAsState(initial = emptyList())
@@ -370,7 +418,7 @@ private fun TrackPenseApp(
             }
         },
         floatingActionButton = {
-            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS) {
+            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS && tab != AppTab.RECURRING) {
                 FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
                     Icon(Icons.Default.Add, contentDescription = "Add transaction")
                 }
