@@ -3,37 +3,197 @@ package com.trackpense.app
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
 
 class TrackPenseAddTransactionWidget : AppWidgetProvider() {
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        appWidgetIds.forEach { widgetId ->
-            val launchIntent = Intent(context, MainActivity::class.java).apply {
-                putExtra(EXTRA_ADD_TRANSACTION, true)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                widgetId,
-                launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val views = RemoteViews(context.packageName, R.layout.widget_add_transaction)
-            views.setOnClickPendingIntent(R.id.widget_add_button, pendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-            appWidgetManager.updateAppWidget(widgetId, views)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ids.forEach { id -> renderAsync(context, id) }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val action = intent.action ?: return
+        if (action == ACTION_REFRESH) {
+            renderAsync(context, id)
+            return
         }
+        CoroutineScope(Dispatchers.IO).launch {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val key = "widget_$id"
+            var type = prefs.getString("${key}_type", "expense") ?: "expense"
+            var amount = prefs.getString("${key}_amount", "") ?: ""
+            var categoryIndex = prefs.getInt("${key}_category", 0)
+            var accountIndex = prefs.getInt("${key}_account", 0)
+            var targetIndex = prefs.getInt("${key}_target", 0)
+            var message = ""
+            val dao = TrackPenseDatabase.get(context).dao()
+            val accounts = dao.allAccounts().ifEmpty {
+                listOf(AccountEntity(createdAt = LocalDateTime.now().toString(), updatedAt = LocalDateTime.now().toString()))
+            }
+            val categories = categoriesFor(type)
+            when (action) {
+                ACTION_TYPE -> {
+                    type = intent.getStringExtra(EXTRA_VALUE) ?: type
+                    categoryIndex = 0
+                }
+                ACTION_DIGIT -> {
+                    val digit = intent.getStringExtra(EXTRA_VALUE).orEmpty()
+                    if (digit == "DEL") amount = amount.dropLast(1)
+                    else if (digit == "CLR") amount = ""
+                    else if (digit == "." && !amount.contains(".")) amount = if (amount.isEmpty()) "0." else amount + "."
+                    else if (digit.all { it.isDigit() } && amount.length < 10) amount += digit
+                }
+                ACTION_CATEGORY -> categoryIndex = (categoryIndex + intent.getIntExtra(EXTRA_DELTA, 1) + categories.size) % categories.size
+                ACTION_ACCOUNT -> accountIndex = (accountIndex + intent.getIntExtra(EXTRA_DELTA, 1) + accounts.size) % accounts.size
+                ACTION_TARGET -> {
+                    val choices = accounts.filter { it.accountId != accounts[accountIndex.coerceIn(accounts.indices)].accountId }
+                    if (choices.isNotEmpty()) targetIndex = (targetIndex + intent.getIntExtra(EXTRA_DELTA, 1) + choices.size) % choices.size
+                }
+                ACTION_SAVE -> {
+                    val value = amount.toDoubleOrNull()
+                    val account = accounts[accountIndex.coerceIn(accounts.indices)]
+                    val targets = accounts.filter { it.accountId != account.accountId }
+                    val target = targets.getOrNull(targetIndex.coerceIn(0, (targets.size - 1).coerceAtLeast(0)))
+                    if (value == null || value <= 0.0) message = "Enter a valid amount"
+                    else if (type == "transfer" && target == null) message = "Add another account in TrackPense first"
+                    else {
+                        val stamp = LocalDateTime.now().toString()
+                        val selectedCategory = categories[categoryIndex.coerceIn(categories.indices)]
+                        val holdings = if (type == "investment") dao.allInvestments() else emptyList()
+                        val holding = holdings.firstOrNull { it.name.equals(selectedCategory, true) }
+                        val notes = if (type == "transfer") "To: ${target!!.accountName}" else ""
+                        dao.insertTransaction(TransactionEntity(
+                            transactionId = UUID.randomUUID().toString(),
+                            transactionDate = LocalDate.now().toString(),
+                            transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                            createdAt = stamp, updatedAt = stamp,
+                            transactionType = type, amount = value,
+                            accountId = account.accountId, accountName = account.accountName,
+                            category = selectedCategory, merchantOrPayee = selectedCategory,
+                            notes = notes, investmentId = holding?.investmentId
+                        ))
+                        amount = ""
+                        message = "Saved to TrackPense"
+                    }
+                }
+            }
+            prefs.edit()
+                .putString("${key}_type", type)
+                .putString("${key}_amount", amount)
+                .putInt("${key}_category", categoryIndex)
+                .putInt("${key}_account", accountIndex)
+                .putInt("${key}_target", targetIndex)
+                .putString("${key}_message", message)
+                .apply()
+            render(context, id, accounts, message)
+        }
+    }
+
+    private fun renderAsync(context: Context, id: Int) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val accounts = TrackPenseDatabase.get(context).dao().allAccounts().ifEmpty {
+                listOf(AccountEntity(createdAt = LocalDateTime.now().toString(), updatedAt = LocalDateTime.now().toString()))
+            }
+            render(context, id, accounts, "")
+        }
+    }
+
+    private fun render(context: Context, id: Int, accounts: List<AccountEntity>, transientMessage: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = "widget_$id"
+        val type = prefs.getString("${key}_type", "expense") ?: "expense"
+        val amount = prefs.getString("${key}_amount", "") ?: ""
+        val categories = categoriesFor(type)
+        val categoryIndex = prefs.getInt("${key}_category", 0).coerceIn(categories.indices)
+        val accountIndex = prefs.getInt("${key}_account", 0).coerceIn(accounts.indices)
+        val account = accounts[accountIndex]
+        val targets = accounts.filter { it.accountId != account.accountId }
+        val targetIndex = prefs.getInt("${key}_target", 0).coerceIn(0, (targets.size - 1).coerceAtLeast(0))
+        val views = RemoteViews(context.packageName, R.layout.widget_add_transaction)
+        views.setTextViewText(R.id.widget_amount, if (amount.isBlank()) "₹ 0" else "₹ $amount")
+        views.setTextViewText(R.id.widget_category, categories[categoryIndex])
+        views.setTextViewText(R.id.widget_account, account.accountName)
+        views.setTextViewText(R.id.widget_target, targets.getOrNull(targetIndex)?.accountName ?: "Choose another account")
+        views.setTextViewText(R.id.widget_target_label, if (type == "transfer") "To account" else "Transaction date")
+        views.setTextViewText(R.id.widget_target, if (type == "transfer") targets.getOrNull(targetIndex)?.accountName ?: "Add another account" else LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy")))
+        views.setTextViewText(R.id.widget_status, transientMessage.ifBlank { prefs.getString("${key}_message", "").orEmpty() })
+        views.setInt(R.id.widget_expense, "setBackgroundResource", if (type == "expense") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
+        views.setInt(R.id.widget_income, "setBackgroundResource", if (type == "income") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
+        views.setInt(R.id.widget_transfer, "setBackgroundResource", if (type == "transfer") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
+        views.setInt(R.id.widget_investment, "setBackgroundResource", if (type == "investment") R.drawable.widget_selected_type else R.drawable.widget_unselected_type)
+        bind(views, context, id, R.id.widget_expense, ACTION_TYPE, "expense")
+        bind(views, context, id, R.id.widget_income, ACTION_TYPE, "income")
+        bind(views, context, id, R.id.widget_transfer, ACTION_TYPE, "transfer")
+        bind(views, context, id, R.id.widget_investment, ACTION_TYPE, "investment")
+        val digitIds = listOf(
+            R.id.widget_key_1 to "1", R.id.widget_key_2 to "2", R.id.widget_key_3 to "3",
+            R.id.widget_key_4 to "4", R.id.widget_key_5 to "5", R.id.widget_key_6 to "6",
+            R.id.widget_key_7 to "7", R.id.widget_key_8 to "8", R.id.widget_key_9 to "9",
+            R.id.widget_key_clear to "CLR", R.id.widget_key_0 to "0", R.id.widget_key_delete to "DEL",
+            R.id.widget_key_decimal to "."
+        )
+        digitIds.forEach { (viewId, digit) -> bind(views, context, id, viewId, ACTION_DIGIT, digit) }
+        bindDelta(views, context, id, R.id.widget_category_prev, ACTION_CATEGORY, -1)
+        bindDelta(views, context, id, R.id.widget_category_next, ACTION_CATEGORY, 1)
+        bindDelta(views, context, id, R.id.widget_account_prev, ACTION_ACCOUNT, -1)
+        bindDelta(views, context, id, R.id.widget_account_next, ACTION_ACCOUNT, 1)
+        bindDelta(views, context, id, R.id.widget_target_prev, ACTION_TARGET, -1)
+        bindDelta(views, context, id, R.id.widget_target_next, ACTION_TARGET, 1)
+        bind(views, context, id, R.id.widget_save, ACTION_SAVE, "")
+        AppWidgetManager.getInstance(context).updateAppWidget(id, views)
+    }
+
+    private fun bind(views: RemoteViews, context: Context, id: Int, viewId: Int, action: String, value: String) {
+        val intent = Intent(context, TrackPenseAddTransactionWidget::class.java).apply {
+            this.action = action
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            putExtra(EXTRA_VALUE, value)
+        }
+        val pending = PendingIntent.getBroadcast(context, id * 100 + viewId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        views.setOnClickPendingIntent(viewId, pending)
+    }
+
+    private fun bindDelta(views: RemoteViews, context: Context, id: Int, viewId: Int, action: String, delta: Int) {
+        val intent = Intent(context, TrackPenseAddTransactionWidget::class.java).apply {
+            this.action = action
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            putExtra(EXTRA_DELTA, delta)
+        }
+        val pending = PendingIntent.getBroadcast(context, id * 100 + viewId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        views.setOnClickPendingIntent(viewId, pending)
+    }
+
+    private fun categoriesFor(type: String): List<String> = when (type) {
+        "income" -> listOf("Salary", "Business Income", "Freelance", "Interest", "Dividend", "Rental Income", "Bonus", "Gift", "Refund", "Other")
+        "investment" -> listOf("Mutual Fund", "Stocks", "ETF", "Fixed Deposit", "PPF", "EPF", "NPS", "Bonds", "Gold", "Crypto", "Other")
+        "transfer" -> listOf("Account Transfer", "Other")
+        else -> listOf("Food & Dining", "Groceries", "Shopping", "Housing & Rent", "Utilities", "Transport", "Fuel", "Healthcare", "Education", "Entertainment", "Travel", "Personal Care", "Insurance", "EMI & Loan", "Family", "Gifts & Donations", "Taxes", "Fees & Charges", "Other")
     }
 
     companion object {
         const val EXTRA_ADD_TRANSACTION = "com.trackpense.app.EXTRA_ADD_TRANSACTION"
+        private const val PREFS = "trackpense_widget"
+        private const val EXTRA_VALUE = "value"
+        private const val EXTRA_DELTA = "delta"
+        private const val ACTION_TYPE = "com.trackpense.widget.TYPE"
+        private const val ACTION_DIGIT = "com.trackpense.widget.DIGIT"
+        private const val ACTION_CATEGORY = "com.trackpense.widget.CATEGORY"
+        private const val ACTION_ACCOUNT = "com.trackpense.widget.ACCOUNT"
+        private const val ACTION_TARGET = "com.trackpense.widget.TARGET"
+        private const val ACTION_SAVE = "com.trackpense.widget.SAVE"
+        private const val ACTION_REFRESH = "com.trackpense.widget.REFRESH"
     }
 }
