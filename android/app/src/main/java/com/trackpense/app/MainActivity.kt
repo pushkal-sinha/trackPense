@@ -585,7 +585,7 @@ private fun TrackPenseApp(
                         when (tab) {
                             AppTab.HOME -> HomeScreen(Modifier, income, expenses, investments, net, transactions, accounts, investmentHoldings, profileName,
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
-                                onSync = onDataChanged, syncing = false,
+                                onSync = { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
@@ -637,7 +637,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
                                 resetSetupInProgress = true
                                 onResetAppData {
                                     resetSetupInProgress = true
