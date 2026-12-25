@@ -47,6 +47,14 @@ data class AccountEntity(
     val notes: String = ""
 )
 
+@Entity(tableName = "assets")
+data class AssetEntity(
+ @PrimaryKey val assetId: String = UUID.randomUUID().toString(),
+ val name: String, val category: String, val purchaseDate: String = "",
+ val purchaseValue: Double = 0.0, val currentValue: Double = 0.0,
+ val ownership: String = "Self", val location: String = "", val notes: String = "",
+ val isArchived: Boolean = false, val createdAt: String, val updatedAt: String
+)
 @Dao
 interface TrackPenseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -66,18 +74,34 @@ interface TrackPenseDao {
 
     @Query("SELECT * FROM accounts")
     suspend fun allAccounts(): List<AccountEntity>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAsset(item: AssetEntity)
+    @Query("SELECT * FROM assets WHERE isArchived = 0 ORDER BY name")
+    fun observeAssets(): Flow<List<AssetEntity>>
+    @Query("UPDATE assets SET isArchived = 1, updatedAt = :stamp WHERE assetId = :id")
+    suspend fun archiveAsset(id: String, stamp: String)
 }
 
-@Database(entities = [TransactionEntity::class, AccountEntity::class], version = 1, exportSchema = false)
+@Database(entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class], version = 2, exportSchema = false)
 abstract class TrackPenseDatabase : RoomDatabase() {
     abstract fun dao(): TrackPenseDao
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""CREATE TABLE IF NOT EXISTS assets (
+                    assetId TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+                    purchaseDate TEXT NOT NULL, purchaseValue REAL NOT NULL, currentValue REAL NOT NULL,
+                    ownership TEXT NOT NULL, location TEXT NOT NULL, notes TEXT NOT NULL,
+                    isArchived INTEGER NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+                )""")
+            }
+        }
         @Volatile private var INSTANCE: TrackPenseDatabase? = null
         fun get(context: Context): TrackPenseDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, TrackPenseDatabase::class.java, "trackpense.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
