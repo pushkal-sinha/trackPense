@@ -225,6 +225,8 @@ private fun TrackPenseApp(
     val assets by dao.observeAssets().collectAsState(initial = emptyList())
     val investmentHoldings by dao.observeInvestments().collectAsState(initial = emptyList())
     val debts by dao.observeDebts().collectAsState(initial = emptyList())
+    val investmentValuations by dao.observeInvestmentValuations().collectAsState(initial = emptyList())
+    val debtValuations by dao.observeDebtValuations().collectAsState(initial = emptyList())
     var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
 
     suspend fun refreshAccounts() { accounts = dao.allAccounts() }
@@ -355,19 +357,24 @@ private fun TrackPenseApp(
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions) { t -> scope.launch { dao.deleteTransaction(t.transactionId); onDataChanged() } }
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
-                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value -> scope.launch {
-                                dao.updateInvestmentValue(holding.investmentId, value, LocalDateTime.now().toString()); onDataChanged()
+                            AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, { showInvestment = true }, { holding -> scope.launch { dao.deleteInvestment(holding.investmentId); onDataChanged() } }) { holding, value, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
                             } }
-                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }) { debt, payment ->
+                            AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
+                                val stamp = LocalDateTime.now().toString(); dao.updateDebtBalance(debt.debtId, amount, amount <= 0.0, stamp)
+                                dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)); onDataChanged()
+                            } }) { debt, payment ->
                                 scope.launch {
                                     val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
                                     val stamp = LocalDateTime.now().toString()
                                     dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
+                                    dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = remaining, createdAt = stamp))
                                     dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
                                     onDataChanged()
                                 }
                             }
-                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments)
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange)
                         }
                     }
@@ -390,6 +397,7 @@ private fun TrackPenseApp(
                                     val remaining = (debt.outstandingAmount - payment).coerceAtLeast(0.0)
                                     val stamp = LocalDateTime.now().toString()
                                     dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
+                                    dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = remaining, createdAt = stamp))
                                     dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
                                     onDataChanged()
                                 }
@@ -790,7 +798,7 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
 }
 
 @Composable
-private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, onAdd: () -> Unit, onDelete: (InvestmentEntity) -> Unit, onUpdate: (InvestmentEntity, Double) -> Unit) {
+private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, onAdd: () -> Unit, onDelete: (InvestmentEntity) -> Unit, onUpdate: (InvestmentEntity, Double, String) -> Unit) {
     var selected by remember { mutableStateOf<InvestmentEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<InvestmentEntity?>(null) }
     val invested = holdings.sumOf { it.initialInvestedAmount }
@@ -808,6 +816,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
                     Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall)
                     Text("Invested: " + moneyFormat().format(holding.initialInvestedAmount))
                     Text("Current: " + moneyFormat().format(holding.currentValue))
+                    Text("As on: " + (valuations.filter { it.investmentId == holding.investmentId }.maxByOrNull { it.asOnDate }?.asOnDate ?: holding.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
                     Text("P/L: " + moneyFormat().format(holding.currentValue - holding.initialInvestedAmount), color = if (holding.currentValue >= holding.initialInvestedAmount) Green else Red)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { selected = holding }) { Text("Update current value") }
@@ -817,7 +826,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
             }
         }
     }
-    selected?.let { item -> UpdateHoldingValueDialog(item, { selected = null }) { value -> onUpdate(item, value); selected = null } }
+    selected?.let { item -> UpdateHoldingValueDialog(item, { selected = null }) { value, date -> onUpdate(item, value, date); selected = null } }
     deleteTarget?.let { holding ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete investment?") },
             text = { Text("Permanently remove this investment and its valuation?") },
@@ -843,14 +852,16 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
 }
 
 @Composable
-private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
     var value by remember(holding.investmentId) { mutableStateOf(holding.currentValue.toString()) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value") }, text = { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }, confirmButton = { Button(onClick = { value.toDoubleOrNull()?.takeIf { it >= 0 }?.let(onSave) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    var date by remember(holding.investmentId) { mutableStateOf(LocalDate.now().toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true); OutlinedTextField(date, { date = it }, label = { Text("As on date (YYYY-MM-DD)") }, singleLine = true) } }, confirmButton = { Button(onClick = { val amount = value.toDoubleOrNull(); if (amount != null && amount >= 0 && runCatching { LocalDate.parse(date) }.isSuccess) onSave(amount, date) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
-private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, onAdd: () -> Unit, onDelete: (DebtEntity) -> Unit, onRepay: (DebtEntity, Double) -> Unit) {
+private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations: List<DebtValuationEntity>, onAdd: () -> Unit, onDelete: (DebtEntity) -> Unit, onUpdate: (DebtEntity, Double, String) -> Unit, onRepay: (DebtEntity, Double) -> Unit) {
     var selected by remember { mutableStateOf<DebtEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<DebtEntity?>(null) }
+    var updateTarget by remember { mutableStateOf<DebtEntity?>(null) }
     val owe = debts.filter { it.direction == "I owe" }.sumOf { it.outstandingAmount }
     val owed = debts.filter { it.direction == "Owed to me" }.sumOf { it.outstandingAmount }
     val money = moneyFormat()
@@ -864,16 +875,19 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, onAdd: () -
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(debt.title, fontWeight = FontWeight.SemiBold); Text(debt.direction + if (debt.personOrInstitution.isNotBlank()) " · " + debt.personOrInstitution else "", color = Muted, style = MaterialTheme.typography.bodySmall) }; Text(money.format(debt.outstandingAmount), fontWeight = FontWeight.Bold) }
                     Text("Original: " + money.format(debt.originalAmount) + if (debt.dueDate.isNotBlank()) " · Due " + debt.dueDate else "", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("As on: " + (valuations.filter { it.debtId == debt.debtId }.maxByOrNull { it.asOnDate }?.asOnDate ?: debt.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (debt.interestRate > 0) Text("Interest: " + debt.interestRate + "%", color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (debt.notes.isNotBlank()) Text(debt.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { selected = debt }) { Text(if (debt.direction == "I owe") "Record repayment" else "Record received") }
+                        TextButton(onClick = { updateTarget = debt }) { Text("Update balance") }
                         IconButton(onClick = { deleteTarget = debt }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete debt", tint = Red) }
                     }
                 }
             }
         }
     }
+    updateTarget?.let { debt -> DebtBalanceDialog(debt, onDismiss = { updateTarget = null }) { amount, date -> onUpdate(debt, amount, date); updateTarget = null } }
     selected?.let { debt -> DebtPaymentDialog(debt, onDismiss = { selected = null }) { amount -> onRepay(debt, amount); selected = null } }
     deleteTarget?.let { debt ->
         AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete debt?") },
@@ -900,6 +914,14 @@ private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String
             OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") })
         }
     }, confirmButton = { Button(onClick = { val value = amount.toDoubleOrNull(); val interest = rate.toDoubleOrNull(); if (title.isNotBlank() && value != null && value > 0 && interest != null && interest >= 0 && runCatching { LocalDate.parse(start) }.isSuccess && (due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess)) onSave(title.trim(), direction, person.trim(), value, start, due, interest, notes.trim()) }) { Text("Save debt") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+@Composable
+private fun DebtBalanceDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
+    var amount by remember(debt.debtId) { mutableStateOf(debt.outstandingAmount.toString()) }
+    var date by remember(debt.debtId) { mutableStateOf(LocalDate.now().toString()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update outstanding balance") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(amount, { amount = it }, label = { Text("Outstanding amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true); OutlinedTextField(date, { date = it }, label = { Text("As on date (YYYY-MM-DD)") }, singleLine = true) } }, confirmButton = { Button(onClick = { val v = amount.toDoubleOrNull(); if (v != null && v >= 0 && runCatching { LocalDate.parse(date) }.isSuccess) onSave(v, date) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -969,7 +991,7 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double) {
+private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>) {
     val today = LocalDate.now()
     val years = (transactions.mapNotNull { runCatching { LocalDate.parse(it.transactionDate.take(10)).year }.getOrNull() } + today.year).distinct().sortedDescending()
     val months = (1..12).map { it to java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) }
@@ -1162,6 +1184,20 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                         Text(money.format(amount), fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Investment value history", subtitle = "Recorded portfolio valuations by date") {
+                val dated = investmentValuations.groupBy { it.asOnDate }.toSortedMap()
+                if (dated.isEmpty()) Text("Investment valuation history will appear after updates.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                dated.forEach { (date, entries) -> InsightLine(date, money.format(entries.sumOf { it.value })) }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Debt balance history", subtitle = "Recorded outstanding balances by date") {
+                val dated = debtValuations.groupBy { it.asOnDate }.toSortedMap()
+                if (dated.isEmpty()) Text("Debt balance history will appear after updates.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                dated.forEach { (date, entries) -> InsightLine(date, money.format(entries.sumOf { it.outstandingAmount })) }
             }
         }
         item {
