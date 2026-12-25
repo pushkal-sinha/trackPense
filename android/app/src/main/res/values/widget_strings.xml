@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="trackpense_widget_description">Quickly open the Add Transaction form in TrackPense.</string>
+    <string name="trackpense_widget_description">Add a transaction directly from your home screen without opening TrackPense.</string>
 </resources>
