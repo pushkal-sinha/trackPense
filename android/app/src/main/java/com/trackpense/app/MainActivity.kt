@@ -614,10 +614,10 @@ private fun TrackPenseApp(
         }
     }
     if (showDebt) {
-        AddDebtDialog(onDismiss = { showDebt = false }) { title, direction, person, amount, start, due, rate, notes ->
+        AddDebtDialog(onDismiss = { showDebt = false }) { title, direction, debtType, person, amount, start, due, rate, notes ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                val debt = DebtEntity(title = title, direction = direction, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp)
+                val debt = DebtEntity(title = title, direction = direction, debtType = debtType, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp)
                 dao.insertDebt(debt)
                 dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = start, outstandingAmount = amount, createdAt = stamp))
                 showDebt = false
@@ -1061,7 +1061,15 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
         items(debts, key = { it.debtId }) { debt ->
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(debt.title, fontWeight = FontWeight.SemiBold); Text(debt.direction + if (debt.personOrInstitution.isNotBlank()) " · " + debt.personOrInstitution else "", color = Muted, style = MaterialTheme.typography.bodySmall) }; Text(money.format(debt.outstandingAmount), fontWeight = FontWeight.Bold) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(debt.debtType), null, tint = Green) }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(debt.title, fontWeight = FontWeight.SemiBold)
+                            Text(debt.debtType + " · " + debt.direction + if (debt.personOrInstitution.isNotBlank()) " · " + debt.personOrInstitution else "", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(money.format(debt.outstandingAmount), fontWeight = FontWeight.Bold)
+                    }
                     Text("Original: " + money.format(debt.originalAmount) + if (debt.dueDate.isNotBlank()) " · Due " + debt.dueDate else "", color = Muted, style = MaterialTheme.typography.bodySmall)
                     Text("As on: " + (valuations.filter { it.debtId == debt.debtId }.maxByOrNull { it.asOnDate }?.asOnDate ?: debt.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (debt.interestRate > 0) Text("Interest: " + debt.interestRate + "%", color = Muted, style = MaterialTheme.typography.bodySmall)
