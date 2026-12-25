@@ -929,7 +929,6 @@ private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String
 }
 
 @Composable
-@Composable
 private fun DebtBalanceDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
     var amount by remember(debt.debtId) { mutableStateOf(debt.outstandingAmount.toString()) }
     var date by remember(debt.debtId) { mutableStateOf(LocalDate.now().toString()) }
