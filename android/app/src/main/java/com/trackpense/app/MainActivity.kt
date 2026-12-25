@@ -2477,7 +2477,7 @@ private fun SetupWizard(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Let's set up TrackPense")
-                Text("Step ${step + 1} of 5 · ${titles[step]}", color = Muted, style = MaterialTheme.typography.labelMedium)
+                Text("Step ${step + 1} of 5 · ${titles[step]}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 LinearProgressIndicator(progress = { (step + 1) / 5f }, modifier = Modifier.fillMaxWidth(), color = Green)
             }
         },
@@ -2529,7 +2529,7 @@ private fun SetupWizard(
                         ExposedDropdownMenuBox(expanded = debtTypeExpanded, onExpandedChange = { debtTypeExpanded = it }) {
                             OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(debtTypeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                             ExposedDropdownMenu(expanded = debtTypeExpanded, onDismissRequest = { debtTypeExpanded = false }) {
-                                listOf("Home Loan", "Auto Loan", "Vehicle Loan", "Personal Loan", "Education Loan", "Business Loan", "Credit Card", "Money Lent", "Other").forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { debtType = item; debtTypeExpanded = false }) }
+                                listOf("Home Loan", "Auto Loan", "Vehicle Loan", "Personal Loan", "Education Loan", "Business Loan", "Credit Card", "Money Lent", "Other").forEach { item -> DropdownMenuItem(text = { Text(item, color = MaterialTheme.colorScheme.onSurface) }, onClick = { debtType = item; debtTypeExpanded = false }) }
                             }
                         }
                         Text("Direction", style = MaterialTheme.typography.labelMedium)
@@ -2556,7 +2556,7 @@ private fun SetupWizard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Enable app lock", fontWeight = FontWeight.SemiBold)
-                                Text("Uses your Android device security", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                Text("Uses your Android device security", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(checked = enableLock, onCheckedChange = { enableLock = it })
                         }
@@ -2580,7 +2580,10 @@ private fun SetupWizard(
             if (step in 1..3) TextButton(onClick = { step++; message = "" }) { Text("Skip") }
             else if (step == 4) TextButton(onClick = { enableLock = false; onAppLockChange(false); onComplete() }) { Text("Skip") }
         },
-        shape = RoundedCornerShape(24.dp)
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface
     )
 }
 
