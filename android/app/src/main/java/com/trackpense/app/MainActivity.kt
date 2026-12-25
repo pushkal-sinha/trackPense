@@ -510,7 +510,7 @@ private fun TrackPenseApp(
                             Modifier.size(42.dp).background(Sage, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Muted)
+                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Green)
                         }
                         if (tabletSidebarExpanded) {
                             Spacer(Modifier.width(10.dp))
@@ -555,7 +555,7 @@ private fun TrackPenseApp(
                                 Icon(
                                     tabIcon(item),
                                     contentDescription = item.label,
-                                    tint = Muted,
+                                    tint = if (selected) Green else Muted,
                                     modifier = Modifier.size(21.dp)
                                 )
                                 if (tabletSidebarExpanded) {
@@ -775,11 +775,11 @@ private fun TrackPenseApp(
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(tabIcon(item), contentDescription = null, tint = Muted)
+                                    Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
                                 }
                                 Spacer(Modifier.width(13.dp))
                                 Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Muted)
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
                                 else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
                             }
                         }
@@ -927,13 +927,13 @@ private fun RecurringScreen(
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item {
             PageHeader("Recurring transactions", "Automate monthly expenses, income, investments and transfers") {
-                IconButton(onClick = { editing = null; showEditor = true }) { Icon(Icons.Default.AddCircle, "Add recurring transaction", tint = Muted) }
+                IconButton(onClick = { editing = null; showEditor = true }) { Icon(Icons.Default.AddCircle, "Add recurring transaction", tint = Green) }
             }
         }
         item {
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Autorenew, null, tint = Muted)
+                    Icon(Icons.Default.Autorenew, null, tint = Green)
                     Spacer(Modifier.width(11.dp))
                     Text("Missed dates are filled in the next time you open TrackPense. Changes apply to future entries; past transactions stay unchanged.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
@@ -944,7 +944,7 @@ private fun RecurringScreen(
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(item.category), null, tint = Muted) }
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(item.category), null, tint = Green) }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(item.category, fontWeight = FontWeight.SemiBold)
@@ -1048,7 +1048,7 @@ private fun RecurringTransactionDialog(
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
                     OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
-                        categories.forEach { value -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(value), null, tint = Muted); Spacer(Modifier.width(10.dp)); Text(value) } }, onClick = { category = value; categoryExpanded = false }) }
+                        categories.forEach { value -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(value), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(value) } }, onClick = { category = value; categoryExpanded = false }) }
                     }
                 }
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
@@ -1070,7 +1070,7 @@ private fun RecurringTransactionDialog(
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("First transaction date") },
-                    trailingIcon = { IconButton(onClick = { showDatePicker = true }) { Icon(Icons.Default.CalendarMonth, "Choose start date", tint = Muted) } },
+                    trailingIcon = { IconButton(onClick = { showDatePicker = true }) { Icon(Icons.Default.CalendarMonth, "Choose start date", tint = Green) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1207,7 +1207,7 @@ private fun HomeScreen(
                 PageHeader(if (profileName.isBlank()) "Good day" else "Good day, $profileName", "Here is your financial overview") {
                     IconButton(onClick = onSync, enabled = !syncing) {
                         if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = Muted)
+                        else Icon(Icons.Default.CloudSync, contentDescription = "Sync", tint = Green)
                     }
                 }
             }
@@ -1364,7 +1364,7 @@ private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.g
                     Modifier.size(38.dp).background(tint.copy(alpha = .13f), RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, null, tint = Muted, modifier = Modifier.size(20.dp))
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
                 }
                 Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
             }
@@ -1436,7 +1436,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
                         draftCategoryFilter = categoryFilter; draftPeriod = period
                         draftMinAmount = minAmount; draftMaxAmount = maxAmount
                         showFilters = true
-                    }) { Icon(Icons.Default.FilterList, contentDescription = "Open filters", tint = Muted) }
+                    }) { Icon(Icons.Default.FilterList, contentDescription = "Open filters", tint = Green) }
 
                 }
             },
@@ -1589,13 +1589,13 @@ private fun SwipeTransactionRow(transaction: TransactionEntity, onDelete: () -> 
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (dragOffset >= 0f) {
-                Icon(Icons.Default.Edit, null, tint = Muted)
+                Icon(Icons.Default.Edit, null, tint = Green)
                 Spacer(Modifier.width(6.dp))
                 Text("Update", color = Green, fontWeight = FontWeight.SemiBold)
             } else {
                 Text("Delete", color = Red, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(6.dp))
-                Icon(Icons.Default.DeleteOutline, null, tint = Muted)
+                Icon(Icons.Default.DeleteOutline, null, tint = Red)
             }
         }
         Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(dragOffset.toInt(), 0) }) {
@@ -1616,7 +1616,7 @@ private fun TransactionRow(t: TransactionEntity) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = Muted)
+                Icon(icon, null, tint = tint)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1681,7 +1681,7 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
             Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Row(Modifier.fillMaxWidth().clickable { onAccountClick(account) }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.AccountBalance, null, tint = Muted)
+                        Icon(Icons.Default.AccountBalance, null, tint = Green)
                     }
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
@@ -1690,7 +1690,7 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(money.format(account.openingBalance + movement), fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { deleteTarget = account }) { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Delete", color = Red) }
+                        TextButton(onClick = { deleteTarget = account }) { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Red, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Delete", color = Red) }
                     }
                 }
             }
@@ -1748,7 +1748,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(holding.category), null, tint = Muted) }
+                        Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(holding.category), null, tint = Green) }
                         Spacer(Modifier.width(10.dp))
                         Column { Text(holding.name, fontWeight = FontWeight.SemiBold); Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall) }
                     }
@@ -1759,7 +1759,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
                     Text("P/L: " + moneyFormat().format(holding.currentValue - holding.initialInvestedAmount), color = if (holding.currentValue >= holding.initialInvestedAmount) Green else Red)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { selected = holding }) { Text("Update current value") }
-                        IconButton(onClick = { deleteTarget = holding }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete investment", tint = Muted) }
+                        IconButton(onClick = { deleteTarget = holding }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete investment", tint = Red) }
                     }
                 }
             }
@@ -1789,7 +1789,7 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
             OutlinedTextField(name, { name = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                 OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, leadingIcon = { Icon(categoryIcon(category), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { investmentTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Muted); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; expanded = false }) } }
+                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { investmentTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; expanded = false }) } }
             }
             OutlinedTextField(initial, { initial = it }, label = { Text("Already invested (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(current, { current = it }, label = { Text("Current value (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1819,7 +1819,7 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(debt.debtType), null, tint = Muted) }
+                        Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(debt.debtType), null, tint = Green) }
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(debt.title, fontWeight = FontWeight.SemiBold)
@@ -1834,7 +1834,7 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { selected = debt }) { Text(if (debt.direction == "I owe") "Record repayment" else "Record received") }
                         TextButton(onClick = { updateTarget = debt }) { Text("Update balance") }
-                        IconButton(onClick = { deleteTarget = debt }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete debt", tint = Muted) }
+                        IconButton(onClick = { deleteTarget = debt }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete debt", tint = Red) }
                     }
                 }
             }
@@ -1863,7 +1863,7 @@ private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String
             ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
                 OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                 ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
-                    debtTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Muted); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { debtType = item; typeExpanded = false }) }
+                    debtTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { debtType = item; typeExpanded = false }) }
                 }
             }
             OutlinedTextField(title, { title = it }, label = { Text("Loan / debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1901,7 +1901,7 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
      Row(verticalAlignment = Alignment.CenterVertically) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-       Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(asset.category), null, tint = Muted) }
+       Box(Modifier.size(40.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(asset.category), null, tint = Green) }
        Spacer(Modifier.width(10.dp))
        Column(Modifier.weight(1f)) { Text(asset.name, fontWeight = FontWeight.SemiBold); Text(asset.category + " · " + asset.ownership, color = Muted, style = MaterialTheme.typography.bodySmall) }
        Text(moneyFormat().format(asset.currentValue), fontWeight = FontWeight.Bold)
@@ -1911,7 +1911,7 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
      if (asset.purchaseValue > 0) Text("Purchase value: " + moneyFormat().format(asset.purchaseValue), color = Muted, style = MaterialTheme.typography.bodySmall)
      if (asset.location.isNotBlank()) Text("Location: " + asset.location, color = Muted, style = MaterialTheme.typography.bodySmall)
      if (asset.notes.isNotBlank()) Text(asset.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
-     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { IconButton(onClick = { deleteTarget = asset }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete asset", tint = Muted) } }
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { IconButton(onClick = { deleteTarget = asset }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete asset", tint = Red) } }
     }
    }
   }
@@ -2227,7 +2227,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
         item {
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Person, null, tint = Muted)
+                    Icon(Icons.Default.Person, null, tint = Green)
                     Spacer(Modifier.width(12.dp))
                     Column { Text("Profile", fontWeight = FontWeight.SemiBold); Text(profileName.ifBlank { "Name not set" }, color = Muted, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -2245,7 +2245,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Palette, null, tint = Muted)
+                            Icon(Icons.Default.Palette, null, tint = Green)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -2286,7 +2286,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.TableChart, null, tint = Muted)
+                            Icon(Icons.Default.TableChart, null, tint = Green)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -2336,7 +2336,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Security, null, tint = Muted)
+                        Icon(Icons.Default.Security, null, tint = Green)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2376,7 +2376,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Muted)
+                            Icon(Icons.Default.AccountBalanceWallet, null, tint = Green)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
@@ -2563,7 +2563,7 @@ private fun SetupWizard(
 @Composable
 private fun LockScreen(onUnlock: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Default.Lock, null, tint = Muted, modifier = Modifier.size(52.dp))
+        Icon(Icons.Default.Lock, null, tint = Green, modifier = Modifier.size(52.dp))
         Spacer(Modifier.height(16.dp))
         Text("TrackPense is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Verify your device to view your financial information.", color = Muted)
@@ -2575,7 +2575,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
 private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, status: String) {
     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = Muted)
+            Icon(icon, null, tint = Green)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
@@ -2590,7 +2590,7 @@ private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 private fun EmptyState(title: String, subtitle: String) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Default.Inbox, null, tint = Muted, modifier = Modifier.size(30.dp))
+            Icon(Icons.Default.Inbox, null, tint = Green, modifier = Modifier.size(30.dp))
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
@@ -2697,7 +2697,7 @@ private fun TransactionDialog(
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(icon, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp))
+                                        Icon(icon, contentDescription = null, tint = if (selected) transactionTypeColor(kind) else Muted, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(7.dp))
                                         Text(label, color = if (selected) transactionTypeColor(kind) else MaterialTheme.colorScheme.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                     }
@@ -2756,7 +2756,7 @@ private fun TransactionDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                         ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
-                            categories.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Muted); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; categoryExpanded = false }) }
+                            categories.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, onClick = { category = item; categoryExpanded = false }) }
                         }
                     }
                     if (category == "Other") OutlinedTextField(customCategory, { customCategory = it }, label = { Text("Custom category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
@@ -2795,7 +2795,7 @@ private fun TransactionDialog(
                     label = { Text("Date") },
                     trailingIcon = {
                         IconButton(onClick = { showDatePicker = true }) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = "Choose date", tint = Muted)
+                            Icon(Icons.Default.CalendarMonth, contentDescription = "Choose date", tint = Green)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
