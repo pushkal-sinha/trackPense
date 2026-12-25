@@ -123,8 +123,9 @@ object WorkbookSync {
 
                     val localTransactions = dao.allTransactions().associateBy { it.transactionId }.toMutableMap()
                     val localAccounts = dao.allAccounts().associateBy { it.accountId }.toMutableMap()
-                    // Read account rows from both account master tabs. IDs keep mirrored rows aligned.
-                    listOf(accountSheet, bankAccountSheet).distinct().forEach { sourceSheet ->
+                    // Accounts is the canonical import source. Bank Account Master is a mirrored export/report tab;
+                    // importing both copies can count the same account as multiple conflicts.
+                    listOf(accountSheet).forEach { sourceSheet ->
                         for (rowIndex in 3..sourceSheet.lastRowNum) {
                             val row = sourceSheet.getRow(rowIndex) ?: continue
                             val name = row.string(0)
