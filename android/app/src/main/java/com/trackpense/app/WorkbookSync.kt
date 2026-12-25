@@ -348,6 +348,7 @@ object WorkbookSync {
                     val assetsSheet = book.getSheet("Assets") ?: book.createSheet("Assets")
                     ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
                     writeAssets(assetsSheet, dao.allAssets(), conflictIds)
+                    writeDebts(book.getSheet("Debts"), dao.allDebts())
 
                     if (file == null) {
                         file = folder.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
@@ -366,7 +367,7 @@ object WorkbookSync {
         }
 
     private fun createTemplate(book: Workbook) {
-        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments",
+        val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
             "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring")
         names.forEach { book.createSheet(it) }
         ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
@@ -391,6 +392,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Assets"), 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
         book.getSheet("Accounts").setColumnHidden(7, true); book.getSheet("Accounts").setColumnHidden(8, true); book.getSheet("Accounts").setColumnHidden(9, true)
         listOf(14,15,16).forEach { book.getSheet("Transactions").setColumnHidden(it, true) }
@@ -455,6 +457,19 @@ object WorkbookSync {
             row.text(0,item.transactionDate); row.text(1,item.accountName); row.text(2,target); row.num(3,item.amount)
             row.text(5,item.category); row.text(6,item.notes); row.text(7,item.transactionId); row.text(8,item.updatedAt)
             row.text(9,hash(listOf(item.transactionDate,item.accountName,target,item.amount.toString(),"",item.category,item.notes)))
+        }
+    }
+
+    private fun writeDebts(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<DebtEntity>) {
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row -> row.string(9).takeIf { it.isNotBlank() }?.let { byId[it] = row } }
+        items.forEach { item ->
+            val row = byId[item.debtId] ?: sheet.createRow(nextRow(sheet))
+            row.text(0,item.title); row.text(1,item.direction); row.text(2,item.personOrInstitution)
+            row.num(3,item.originalAmount); row.num(4,item.outstandingAmount); row.text(5,item.startDate)
+            row.text(6,item.dueDate); row.num(7,item.interestRate); row.text(8,item.notes)
+            row.text(9,item.debtId); row.text(10,item.updatedAt)
+            row.text(11,hash(listOf(item.title,item.direction,item.personOrInstitution,item.originalAmount.toString(),item.outstandingAmount.toString(),item.startDate,item.dueDate,item.interestRate.toString(),item.notes)))
         }
     }
 
