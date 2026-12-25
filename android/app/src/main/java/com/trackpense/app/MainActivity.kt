@@ -274,32 +274,37 @@ private fun TrackPenseApp(
     if (showNavigationMenu) {
         AlertDialog(
             onDismissRequest = { showNavigationMenu = false },
-            title = { Text("All sections", fontWeight = FontWeight.Bold) },
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Your workspace", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Choose a section", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     AppTab.values().forEach { item ->
+                        val selected = tab == item
                         Surface(
-                            onClick = {
-                                tab = item
-                                showNavigationMenu = false
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (tab == item) Sage else Color.Transparent
+                            onClick = { tab = item; showNavigationMenu = false },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) Sage else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .38f)
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(tabIcon(item), contentDescription = null, tint = if (tab == item) Green else Muted)
-                                Spacer(Modifier.width(14.dp))
-                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (tab == item) FontWeight.SemiBold else FontWeight.Normal)
-                                if (tab == item) Icon(Icons.Default.Check, contentDescription = "Current section", tint = Green)
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
+                                }
+                                Spacer(Modifier.width(13.dp))
+                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
+                                else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
                             }
                         }
                     }
                 }
             },
-            confirmButton = {}
+            confirmButton = {},
+            containerColor = MaterialTheme.colorScheme.surface
         )
     }
 
@@ -1113,6 +1118,7 @@ private fun EmptyState(title: String, subtitle: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TransactionDialog(
     accounts: List<AccountEntity>, onDismiss: () -> Unit,
@@ -1120,41 +1126,108 @@ private fun TransactionDialog(
 ) {
     var type by remember { mutableStateOf("expense") }
     var amount by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Food & Dining") }
+    var customCategory by remember { mutableStateOf("") }
     var account by remember { mutableStateOf(accounts.firstOrNull()?.accountName ?: "Cash") }
     var target by remember { mutableStateOf(accounts.getOrNull(1)?.accountName ?: "") }
     var note by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var accountExpanded by remember { mutableStateOf(false) }
+    var targetExpanded by remember { mutableStateOf(false) }
+
+    val categories = when (type) {
+        "income" -> listOf("Salary", "Business Income", "Freelance", "Interest", "Dividend", "Rental Income", "Bonus", "Gift", "Refund", "Other")
+        "investment" -> listOf("Mutual Fund", "Stocks", "ETF", "Fixed Deposit", "PPF", "EPF", "NPS", "Bonds", "Gold", "Crypto", "Other")
+        "transfer" -> listOf("Account Transfer", "Other")
+        else -> listOf("Food & Dining", "Groceries", "Shopping", "Housing & Rent", "Utilities", "Transport", "Fuel", "Healthcare", "Education", "Entertainment", "Travel", "Personal Care", "Insurance", "EMI & Loan", "Family", "Gifts & Donations", "Taxes", "Fees & Charges", "Other")
+    }
+    LaunchedEffect(type) { category = categories.first(); customCategory = "" }
+    val resolvedCategory = if (category == "Other") customCategory.trim() else category
+    val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
+    val validDate = runCatching { LocalDate.parse(date) }.isSuccess
+    val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && target != account))
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New transaction", fontWeight = FontWeight.Bold) },
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Add transaction", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Record money moving in or out", style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("expense", "income", "transfer", "investment").forEach { kind ->
                         FilterChip(selected = type == kind, onClick = { type = kind }, label = { Text(kind.replaceFirstChar { c -> c.uppercase() }, style = MaterialTheme.typography.labelSmall) })
                     }
                 }
-                OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                OutlinedTextField(category, { category = it }, label = { Text(if (type == "transfer") "Transfer description" else "Category / Name") }, singleLine = true)
-                OutlinedTextField(account, { account = it }, label = { Text(if (type == "transfer") "From account" else "Account") }, singleLine = true)
-                if (type == "transfer") OutlinedTextField(target, { target = it }, label = { Text("To account") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
-                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true)
+                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Sage.copy(alpha = .72f))) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
+                        Text("AMOUNT", color = Green, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("₹", style = MaterialTheme.typography.headlineMedium, color = Green, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedTextField(
+                                value = amount,
+                                onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                placeholder = { Text("0") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
+                                )
+                            )
+                        }
+                    }
+                }
+                ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                    OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                        categories.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { category = item; categoryExpanded = false }) }
+                    }
+                }
+                if (category == "Other") OutlinedTextField(customCategory, { customCategory = it }, label = { Text("Custom category") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
+                    OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                    ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
+                        accounts.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, onClick = { account = item.accountName; accountExpanded = false }) }
+                    }
+                }
+                if (type == "transfer") {
+                    ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
+                        OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                        ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
+                            accounts.filter { it.accountName != account }.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, onClick = { target = item.accountName; targetExpanded = false }) }
+                        }
+                    }
+                    if (accounts.size < 2) Text("Add another account before recording a transfer.", color = Red, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true, isError = !validDate)
+                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), maxLines = 2)
             }
         },
         confirmButton = {
-            Button(onClick = {
-                val value = amount.toDoubleOrNull()
-                if (value != null && value > 0 && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
-                    onSave(type, value, category.ifBlank { type.replaceFirstChar { c -> c.uppercase() } }, account, target, note, date)
-                }
-            }) { Text("Save") }
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank()) onSave(type, amount.toDouble(), resolvedCategory, account, target, note, date) },
+                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
+                Text("Save transaction")
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = MaterialTheme.colorScheme.surface
     )
 }
-
 @Composable
 private fun AccountDialog(onDismiss: () -> Unit, onSave: (String, String, Double) -> Unit) {
     var name by remember { mutableStateOf("") }
