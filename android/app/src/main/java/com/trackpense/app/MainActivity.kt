@@ -1393,7 +1393,8 @@ private fun InsightLine(label: String, value: String) {
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit, profileName: String) {
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit, profileName: String, onResetAppData: () -> Unit) {
+    var showResetConfirmation by remember { mutableStateOf(false) }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
@@ -1517,6 +1518,23 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
             }
         }
         item {
+            Text("RESET", color = Red, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Reset app data", fontWeight = FontWeight.SemiBold)
+                    Text("Erase all accounts, transactions, investments, debts, assets, history and app preferences from this device, then start the setup wizard again.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("Your Excel workbook file will not be deleted. The app will be disconnected from it.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { showResetConfirmation = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)) {
+                        Icon(Icons.Default.RestartAlt, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Reset all app data")
+                    }
+                }
+            }
+        }
+        item {
             Text("ABOUT", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         }
         item {
@@ -1553,6 +1571,22 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
         }
         item { Spacer(Modifier.height(8.dp)) }
     }
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmation = false },
+            title = { Text("Reset all app data?") },
+            text = { Text("This permanently deletes all TrackPense data stored on this device and removes the workbook connection. Your Excel file itself will remain untouched. You will need to complete the setup wizard again.") },
+            confirmButton = {
+                Button(onClick = {
+                    showResetConfirmation = false
+                    onResetAppData()
+                }, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("Reset everything") }
+            },
+            dismissButton = { TextButton(onClick = { showResetConfirmation = false }) { Text("Cancel") } },
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
