@@ -233,9 +233,9 @@ private fun TrackPenseApp(
     val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
     val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
     val net = income - expenses - investments
+    val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val tabletLayout = maxWidth >= 700.dp
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
