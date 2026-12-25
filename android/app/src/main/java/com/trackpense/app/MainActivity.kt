@@ -1027,7 +1027,6 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
     }
 }
 
-@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Double) -> Unit) {
