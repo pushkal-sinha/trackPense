@@ -13,6 +13,9 @@ import org.apache.poi.ss.usermodel.Row
 import org.apache.poi.ss.usermodel.Workbook
 import org.apache.poi.ss.usermodel.WorkbookFactory
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.time.LocalDateTime
 import java.util.UUID
@@ -415,9 +418,55 @@ object WorkbookSync {
                         file = folder!!.createFile("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", FILE_NAME)
                             ?: error("Could not create the Excel workbook in the selected folder.")
                     }
-                    val output = context.contentResolver.openOutputStream(file!!.uri, "wt")
-                        ?: error("Could not write the Excel workbook. Check folder permissions.")
-                    output.use { book.write(it) }
+                    // Stage and validate the XLSX before touching the user's workbook.
+                    // Keep a byte-for-byte backup so a provider write failure can be rolled back.
+                    val stagedFile = File.createTempFile("trackpense_sync_", ".xlsx", context.cacheDir)
+                    val backupFile = if (!isNewWorkbook) File.createTempFile("trackpense_backup_", ".xlsx", context.cacheDir) else null
+                    try {
+                        FileOutputStream(stagedFile).use { stagedOutput ->
+                            book.write(stagedOutput)
+                            stagedOutput.fd.sync()
+                        }
+                        // A successful POI write is not enough: reopen the staged package to
+                        // catch truncated or structurally invalid XLSX output before replacement.
+                        WorkbookFactory.create(stagedFile).use { validationWorkbook ->
+                            require(validationWorkbook.numberOfSheets > 0) { "The generated workbook contains no sheets." }
+                            require(validationWorkbook.getSheet("Transactions") != null) { "The generated workbook is missing its Transactions sheet." }
+                        }
+                        if (backupFile != null) {
+                            val backupInput = context.contentResolver.openInputStream(file!!.uri)
+                                ?: error("Could not create a safety backup of the existing workbook.")
+                            backupInput.use { input -> FileOutputStream(backupFile).use { output -> input.copyTo(output); output.fd.sync() } }
+                            require(backupFile.length() > 0L) { "The existing workbook backup is empty; sync was stopped." }
+                        }
+                        try {
+                            val output = context.contentResolver.openOutputStream(file!!.uri, "wt")
+                                ?: error("Could not write the Excel workbook. Check folder permissions.")
+                            output.use { target -> FileInputStream(stagedFile).use { it.copyTo(target) } }
+                        } catch (writeError: Throwable) {
+                            if (backupFile != null && backupFile.exists() && backupFile.length() > 0L) {
+                                runCatching {
+                                    val restore = context.contentResolver.openOutputStream(file!!.uri, "wt")
+                                        ?: error("Could not reopen the workbook to restore its backup.")
+                                    restore.use { target -> FileInputStream(backupFile).use { it.copyTo(target) } }
+                                }.onFailure { restoreError ->
+                                    writeError.addSuppressed(restoreError)
+                                }
+                            }
+                            throw writeError
+                        }
+                        // Verify the bytes that actually reached the selected document.
+                        val verifyInput = context.contentResolver.openInputStream(file!!.uri)
+                            ?: error("Could not verify the saved workbook.")
+                        verifyInput.use { WorkbookFactory.create(it).use { saved ->
+                            require(saved.numberOfSheets > 0 && saved.getSheet("Transactions") != null) {
+                                "The saved workbook failed validation."
+                            }
+                        } }
+                    } finally {
+                        stagedFile.delete()
+                        backupFile?.delete()
+                    }
                     val diagnosticPrefs = context.getSharedPreferences("trackpense_sync_diagnostics", Context.MODE_PRIVATE)
                     val conflictSummary = conflictIds.joinToString(",")
                     diagnosticPrefs.edit()
