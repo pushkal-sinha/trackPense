@@ -1550,7 +1550,7 @@ private fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricCard(
                         "Expenses · This month",
-                        if (expenseVisible) money.format(currentMonthExpenses) else "₹ ••••••",
+                        if (expenseVisible) displayAmount(currentMonthExpenses) else "$defaultCurrency ••••••",
                         Icons.Default.ReceiptLong, Red, Modifier.weight(1f)
                     )
                     MetricCard(
