@@ -759,7 +759,7 @@ private fun TrackPenseApp(
                                     onDataChanged()
                                 }
                             }
-                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, investmentValuations, debtValuations)
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, investmentValuations, debtValuations, investmentHoldings)
                              AppTab.CURRENCY_RATES -> CurrencyConverterScreen(Modifier)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, appLockEnabled, onAppLockChange, profileName, defaultCurrency, onDefaultCurrencyChange, rateStatus, onFetchRates, onResetAppData = {
                                 resetSetupInProgress = true
@@ -2382,9 +2382,25 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>) {
+private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>, investmentHoldings: List<InvestmentEntity>) {
     val context = LocalContext.current
-    val defaultCurrency = remember { context.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE).getString("default_currency", "INR") ?: "INR" }
+    val defaultCurrency = activeDefaultCurrency
+    var convertedInvestmentValuations by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var unavailableInvestmentValuations by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(investmentValuations, investmentHoldings, defaultCurrency) {
+        val converted = mutableMapOf<String, Double>()
+        val unavailable = mutableSetOf<String>()
+        val currencies = investmentHoldings.associate { it.investmentId to it.currency }
+        investmentValuations.forEach { valuation ->
+            val sourceCurrency = if (valuation.currency == "INR" && currencies[valuation.investmentId].orEmpty() != "INR") currencies[valuation.investmentId] ?: valuation.currency else valuation.currency
+            val value = if (sourceCurrency == defaultCurrency) valuation.value else runCatching {
+                valuation.value * CurrencyRates.fetch(context, valuation.asOnDate, sourceCurrency, defaultCurrency)
+            }.getOrNull()?.takeIf { it.isFinite() }
+            if (value == null) unavailable += valuation.valuationId else converted[valuation.valuationId] = value
+        }
+        convertedInvestmentValuations = converted
+        unavailableInvestmentValuations = unavailable
+    }
     var convertedAmounts by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var unavailableIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(transactions, defaultCurrency) {
@@ -2611,7 +2627,11 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             AnalyticsCard(title = "Investment value history", subtitle = "Recorded portfolio valuations by date") {
                 val dated = investmentValuations.groupBy { it.asOnDate }.toSortedMap()
                 if (dated.isEmpty()) Text("Investment valuation history will appear after updates.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                dated.forEach { (date, entries) -> InsightLine(date, money.format(entries.sumOf { it.value })) }
+                dated.forEach { (date, entries) ->
+                    val value = if (entries.any { it.valuationId in unavailableInvestmentValuations }) null
+                        else entries.sumOf { convertedInvestmentValuations[it.valuationId] ?: 0.0 }
+                    InsightLine(date, value?.let { money.format(it) } ?: "Rate unavailable")
+                }
             }
         }
         item {
