@@ -830,7 +830,7 @@ private fun TrackPenseApp(
                                     onDataChanged()
                                 }
                             }
-                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, investmentValuations, debtValuations)
                              AppTab.CURRENCY_RATES -> CurrencyConverterScreen(Modifier)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, defaultCurrency, onDefaultCurrencyChange, rateStatus, onFetchRates, onResetAppData = {
                                 resetSetupInProgress = true
