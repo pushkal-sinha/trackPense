@@ -739,9 +739,12 @@ private fun TrackPenseApp(
                                 dao.deleteInvestment(holding.investmentId)
                                 onDataChanged()
                             } }) { holding, value, date -> scope.launch {
-                                val stamp = LocalDateTime.now().toString(); val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
+                                val stamp = LocalDateTime.now().toString()
+                                val newValuation = InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)
+                                val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + newValuation)
+                                    .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })!!
                                 dao.updateInvestmentValue(holding.investmentId, latest.value, stamp)
-                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)); onDataChanged()
+                                dao.insertInvestmentValuation(newValuation); onDataChanged()
                             } }
                             AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); val latest = (debtValuations.filter { it.debtId == debt.debtId } + DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
@@ -814,8 +817,12 @@ private fun TrackPenseApp(
                                 dao.deleteInvestment(holding.investmentId)
                                 onDataChanged()
                             } }) { holding, value, date -> scope.launch {
-                                val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
-                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)); onDataChanged()
+                                val stamp = LocalDateTime.now().toString()
+                                val newValuation = InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)
+                                val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + newValuation)
+                                    .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })!!
+                                dao.updateInvestmentValue(holding.investmentId, latest.value, stamp)
+                                dao.insertInvestmentValuation(newValuation); onDataChanged()
                             } }
                             AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); dao.updateDebtBalance(debt.debtId, amount, amount <= 0.0, stamp)
