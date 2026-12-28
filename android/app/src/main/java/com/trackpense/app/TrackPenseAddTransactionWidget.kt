@@ -5,14 +5,18 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.util.Log
 import android.widget.RemoteViews
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+
 
 class TrackPenseAddTransactionWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -123,7 +127,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                 .apply()
             render(context, id, accounts, message)
             } catch (error: Exception) {
-                android.util.Log.e("TrackPenseWidget", "Widget action failed", error)
+                Log.e("TrackPenseWidget", "Widget action failed", error)
             } finally {
                 pendingResult.finish()
             }
@@ -156,16 +160,16 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         val accentName = context.getSharedPreferences("trackpense", Context.MODE_PRIVATE)
             .getString("accent_color", "Green") ?: "Green"
         val accent = when (accentName) {
-            "Blue" -> android.graphics.Color.rgb(0x39, 0x78, 0xD4)
-            "Purple" -> android.graphics.Color.rgb(0x88, 0x60, 0xC9)
-            "Amber" -> android.graphics.Color.rgb(0xC1, 0x84, 0x25)
-            "Rose" -> android.graphics.Color.rgb(0xC4, 0x5B, 0x78)
-            else -> android.graphics.Color.rgb(0x24, 0x5B, 0x45)
+            "Blue" -> AndroidColor.rgb(0x39, 0x78, 0xD4)
+            "Purple" -> AndroidColor.rgb(0x88, 0x60, 0xC9)
+            "Amber" -> AndroidColor.rgb(0xC1, 0x84, 0x25)
+            "Rose" -> AndroidColor.rgb(0xC4, 0x5B, 0x78)
+            else -> AndroidColor.rgb(0x24, 0x5B, 0x45)
         }
-        fun shade(color: Int, factor: Float): Int = android.graphics.Color.rgb(
-            (android.graphics.Color.red(color) * factor).toInt().coerceIn(0, 255),
-            (android.graphics.Color.green(color) * factor).toInt().coerceIn(0, 255),
-            (android.graphics.Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        fun shade(color: Int, factor: Float): Int = AndroidColor.rgb(
+            (AndroidColor.red(color) * factor).toInt().coerceIn(0, 255),
+            (AndroidColor.green(color) * factor).toInt().coerceIn(0, 255),
+            (AndroidColor.blue(color) * factor).toInt().coerceIn(0, 255)
         )
         val deepAccent = shade(accent, 0.48f)
         val softAccent = shade(accent, 0.30f)
@@ -188,7 +192,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
             R.id.widget_key_delete, R.id.widget_key_decimal
         ).forEach { views.setInt(it, "setBackgroundColor", deepAccent) }
         views.setInt(R.id.widget_save, "setBackgroundColor", accent)
-        views.setTextColor(R.id.widget_save, android.graphics.Color.WHITE)
+        views.setTextColor(R.id.widget_save, AndroidColor.WHITE)
         views.setTextViewText(R.id.widget_amount, if (amount.isBlank()) "₹ 0" else "₹ $amount")
         views.setTextViewText(R.id.widget_category, categories[categoryIndex])
         views.setTextViewText(R.id.widget_account, account.accountName)
