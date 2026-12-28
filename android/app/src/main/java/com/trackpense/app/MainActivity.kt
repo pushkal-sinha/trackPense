@@ -797,7 +797,7 @@ private fun TrackPenseApp(
                                     val latest = (debtValuations.filter { it.debtId == debt.debtId } + DebtValuationEntity(debtId = debt.debtId, asOnDate = paymentDate, outstandingAmount = remaining, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
                                     dao.updateDebtBalance(debt.debtId, latest.outstandingAmount, latest.outstandingAmount <= 0.0, stamp)
                                     dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = paymentDate, outstandingAmount = remaining, createdAt = stamp))
-                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
                                     onDataChanged()
                                 }
                             }
@@ -849,7 +849,7 @@ private fun TrackPenseApp(
                                     nextDueDate = if (activating) resumeDate.toString() else item.nextDueDate,
                                     updatedAt = LocalDateTime.now().toString()
                                 ))
-                            } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
+                            } } }, onDelete = { item, deleteExisting -> scope.launch { val stamp = LocalDateTime.now().toString(); if (deleteExisting) { dao.transactionsForRecurrence(item.recurringId).forEach { tx -> dao.recordDeletedTransaction(DeletedTransactionEntity(tx.transactionId, stamp)); dao.deleteTransaction(tx.transactionId) } }; dao.recordDeletedRecurring(DeletedRecurringEntity(item.recurringId, stamp)); dao.deleteRecurringTransaction(item.recurringId); onDataChanged() } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, transactions, { showInvestment = true }, { holding -> scope.launch {
@@ -884,7 +884,7 @@ private fun TrackPenseApp(
                                     val stamp = LocalDateTime.now().toString()
                                     dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
                                     dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = remaining, createdAt = stamp))
-                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
                                     onDataChanged()
                                 }
                             }
