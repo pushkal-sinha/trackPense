@@ -755,6 +755,7 @@ private fun TrackPenseApp(
                                         dao.deleteTransaction(tx.transactionId)
                                     }
                                 }
+                                dao.recordDeletedRecurring(DeletedRecurringEntity(item.recurringId, LocalDateTime.now().toString()))
                                 dao.deleteRecurringTransaction(item.recurringId)
                                 onDataChanged()
                             } })
