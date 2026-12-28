@@ -41,9 +41,9 @@ fun CurrencyConverterScreen(modifier: Modifier = Modifier) {
                 OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ExposedDropdownMenuBox(expanded = fromExpanded, onExpandedChange = { fromExpanded = it }, modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(value = from, onValueChange = {}, readOnly = true, label = { Text("From") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(fromExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = from, onValueChange = {}, readOnly = true, label = { Text("From") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(fromExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), singleLine = true)
                         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = fromExpanded,
                             onDismissRequest = { fromExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -56,9 +56,9 @@ fun CurrencyConverterScreen(modifier: Modifier = Modifier) {
                     }
                     IconButton(onClick = { val old = from; from = to; to = old; result = null; rate = null }) { Icon(Icons.Default.SwapHoriz, contentDescription = "Swap currencies") }
                     ExposedDropdownMenuBox(expanded = toExpanded, onExpandedChange = { toExpanded = it }, modifier = Modifier.weight(1f)) {
-                        OutlinedTextField(value = to, onValueChange = {}, readOnly = true, label = { Text("To") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(toExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = to, onValueChange = {}, readOnly = true, label = { Text("To") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(toExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), singleLine = true)
                         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = toExpanded,
                             onDismissRequest = { toExpanded = false },
                             shape = RoundedCornerShape(18.dp),
