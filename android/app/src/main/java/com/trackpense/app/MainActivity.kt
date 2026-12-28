@@ -1153,20 +1153,12 @@ private fun nextOccurrenceOnOrAfter(today: LocalDate, recurrenceDay: Int): Local
     return nextMonth.atDay(recurrenceDay.coerceIn(1, nextMonth.lengthOfMonth()))
 }
 
-private fun nextMonthlyOccurrence(current: LocalDate, recurrenceDay: Int): LocalDate {
-    val month = YearMonth.from(current).plusMonths(1)
-    return month.atDay(recurrenceDay.coerceIn(1, month.lengthOfMonth()))
-}
-private fun nextOccurrence(current: LocalDate, frequency: String, recurrenceDay: Int): LocalDate = when (frequency.lowercase(Locale.ROOT)) {
-    "weekly" -> current.plusWeeks(1)
-    "yearly" -> current.plusYears(1)
-    else -> nextMonthlyOccurrence(current, recurrenceDay)
-}
-private fun nextOccurrenceOnOrAfter(today: LocalDate, frequency: String, startDate: LocalDate, recurrenceDay: Int): LocalDate {
-    var candidate = startDate
-    while (candidate.isBefore(today)) candidate = nextOccurrence(candidate, frequency, recurrenceDay)
-    return candidate
-}
+private fun nextMonthlyOccurrence(current: LocalDate, recurrenceDay: Int): LocalDate =
+    RecurrenceScheduleMath.nextMonthlyOccurrence(current, recurrenceDay)
+private fun nextOccurrence(current: LocalDate, frequency: String, recurrenceDay: Int): LocalDate =
+    RecurrenceScheduleMath.nextOccurrence(current, frequency, recurrenceDay)
+private fun nextOccurrenceOnOrAfter(today: LocalDate, frequency: String, startDate: LocalDate, recurrenceDay: Int): LocalDate =
+    RecurrenceScheduleMath.nextOccurrenceOnOrAfter(today, frequency, startDate, recurrenceDay)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1451,7 +1443,11 @@ private fun RecurringTransactionDialog(
                     isError = !validDate
                 )
                 OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), maxLines = 2)
-                Text(if (initial == null) "Repeats monthly on this date. Shorter months use their final day." else "Edits affect future occurrences only. Existing transactions remain unchanged.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text(when (frequency) {
+                    "weekly" -> "Repeats every week on this weekday."
+                    "yearly" -> "Repeats once a year on this date."
+                    else -> "Repeats monthly on this day. Shorter months use their final day."
+                } + if (initial != null) " Edits affect future occurrences only." else "", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
