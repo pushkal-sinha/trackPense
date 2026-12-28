@@ -2307,7 +2307,6 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         convertedAmounts = converted
         unavailableIds = unavailable
     }
-    fun amountOf(transaction: TransactionEntity): Double? = convertedAmounts[transaction.transactionId]
     fun totalOf(items: List<TransactionEntity>): Double? =
         if (items.any { it.transactionId in unavailableIds }) null else items.sumOf { convertedAmounts[it.transactionId] ?: 0.0 }
     val money = remember(defaultCurrency) { moneyFormat(defaultCurrency) }
@@ -2350,8 +2349,8 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         .toList().sortedByDescending { it.second }.take(6)
     val accountGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { it.accountName.ifBlank { "Cash" } }
-        .mapValues { entry -> entry.value.sumOf { it.amount } }
-        .toList().sortedByDescending { it.second }.take(5)
+        .mapValues { entry -> totalOf(entry.value) }
+        .toList().sortedByDescending { it.second ?: -1.0 }.take(5)
 
     val trendBuckets: List<Triple<String, Double, Double>> = when (level) {
         "Yearly" -> (1..12).map { month ->
@@ -2394,7 +2393,8 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        item { PageHeader("Analytics", "All amounts in $defaultCurrency · converted using transaction-date rates") }
+        item { PageHeader("Analytics", "All transaction amounts in $defaultCurrency · converted using transaction-date rates") }
+        if (unavailableIds.isNotEmpty()) item { Text("${unavailableIds.size} transaction(s) excluded where historical exchange rates are unavailable.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("Overall", "Yearly", "Monthly").forEachIndexed { index, option ->
