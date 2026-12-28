@@ -932,13 +932,12 @@ object WorkbookSync {
         valuations: List<InvestmentValuationEntity>,
         transactions: List<TransactionEntity>
     ): Pair<Double?, Double?> {
-        val categoryIsUnique = holdings.count { it.category.equals(holding.category, true) } == 1
+        // Only explicitly linked contributions belong to a holding. Category/name
+        // fallbacks can mistake the original purchase transaction for an additional
+        // contribution and double-count the holding's initial invested amount.
         val entries = transactions.filter { item ->
-            item.transactionType == "investment" && (
-                item.investmentId == holding.investmentId ||
-                    (item.investmentId == null && (item.category.equals(holding.name, true) ||
-                        (categoryIsUnique && item.category.equals(holding.category, true))))
-            )
+            item.transactionType.equals("investment", ignoreCase = true) &&
+                item.investmentId == holding.investmentId
         }
         val convertedEntries = mutableMapOf<String, Double>()
         for (entry in entries) {
