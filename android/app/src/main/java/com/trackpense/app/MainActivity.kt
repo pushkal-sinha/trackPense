@@ -1018,12 +1018,12 @@ private fun TrackPenseApp(
     }
 
     if (showInvestment) {
-        AddInvestmentDialog(onDismiss = { showInvestment = false }) { name, category, initial, current, currency ->
+        AddInvestmentDialog(onDismiss = { showInvestment = false }) { name, category, purchaseDate, initial, current, currency ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                val holding = InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, currency = currency, createdAt = stamp, updatedAt = stamp)
+                val holding = InvestmentEntity(name = name, category = category, purchaseDate = purchaseDate, initialInvestedAmount = initial, currentValue = current, currency = currency, createdAt = stamp, updatedAt = stamp)
                 dao.insertInvestment(holding)
-                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = current, currency = currency, createdAt = stamp))
+                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = purchaseDate, value = current, currency = currency, createdAt = stamp))
                 showInvestment = false
                 onDataChanged()
             }
@@ -2205,9 +2205,10 @@ private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Double, String) -> Unit) {
+private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, String, Double, Double, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Mutual Fund") }
+    var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var initial by remember { mutableStateOf("0") }
     var current by remember { mutableStateOf("0") }
     var currency by remember { mutableStateOf("INR") }
@@ -2228,11 +2229,12 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
                             shadowElevation = 8.dp
                         ) { investmentTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { category = item; expanded = false }) } }
             }
+            OutlinedTextField(purchaseDate, { purchaseDate = it }, label = { Text("Investment date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             CurrencyField(currency, { currency = it })
             OutlinedTextField(initial, { initial = it }, label = { Text("Already invested ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(current, { current = it }, label = { Text("Current value ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
         }
-    }, confirmButton = { Button(onClick = { val a = initial.toDoubleOrNull(); val b = current.toDoubleOrNull(); if (name.isNotBlank() && category.isNotBlank() && a != null && b != null && a >= 0 && b >= 0) onSave(name.trim(), category.trim(), a, b, currency) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }, confirmButton = { Button(onClick = { val a = initial.toDoubleOrNull(); val b = current.toDoubleOrNull(); if (name.isNotBlank() && category.isNotBlank() && a != null && b != null && a >= 0 && b >= 0 && runCatching { LocalDate.parse(purchaseDate) }.isSuccess) onSave(name.trim(), category.trim(), purchaseDate, a, b, currency) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
 private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
