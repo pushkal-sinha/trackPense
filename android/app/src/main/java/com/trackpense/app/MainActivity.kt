@@ -1565,7 +1565,7 @@ private fun HomeScreen(
                             }
                         }
                         Text(
-                            if (!expenseVisible) "$defaultCurrency ••••••"
+                            if (!expenseVisible) "${displayAmount(0.0).takeWhile { !it.isDigit() }}••••••"
                             else if (cardMode == "income_expenses") "Income  ${displayAmount(currentMonthIncome)}\nExpenses  ${displayAmount(currentMonthExpenses)}"
                             else cardValue,
                             color = Color.White, style = if (cardMode == "income_expenses") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
@@ -1583,7 +1583,7 @@ private fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricCard(
                         "Expenses · This month",
-                        if (expenseVisible) displayAmount(currentMonthExpenses) else "$defaultCurrency ••••••",
+                        if (expenseVisible) displayAmount(currentMonthExpenses) else "${displayAmount(0.0).takeWhile { !it.isDigit() }}••••••",
                         Icons.Default.ReceiptLong, Red, Modifier.weight(1f)
                     )
                     MetricCard(
@@ -2148,8 +2148,10 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
                     }
                     Text("Invested: " + formatCurrencyAmount(holding.initialInvestedAmount, holding.currency))
                     Text("Current: " + formatCurrencyAmount(holding.currentValue, holding.currency))
-                    Text("Converted invested: " + if (rateMissing) "Rate unavailable" else reportingAmount(convertedInvested[holding.investmentId]))
-                    Text("Converted current: " + if (rateMissing) "Rate unavailable" else reportingAmount(convertedCurrent[holding.investmentId]))
+                    if (holding.currency != defaultCurrency) {
+                        Text("Converted invested: " + if (rateMissing) "Rate unavailable" else reportingAmount(convertedInvested[holding.investmentId]))
+                        Text("Converted current: " + if (rateMissing) "Rate unavailable" else reportingAmount(convertedCurrent[holding.investmentId]))
+                    }
                     Text("As on: " + (valuations.filter { it.investmentId == holding.investmentId }.maxByOrNull { it.asOnDate }?.asOnDate ?: holding.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
                     val profit = convertedCurrent[holding.investmentId]?.minus(convertedInvested[holding.investmentId] ?: 0.0)
                     Text("P/L in $defaultCurrency: " + reportingAmount(if (rateMissing) null else profit), color = if ((profit ?: 0.0) >= 0.0) Green else Red)
