@@ -1711,7 +1711,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
 
     editingTarget?.let { transaction ->
         TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId ->
-            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, category = category, merchantOrPayee = category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") transferNotes(target, note) else note))
+            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, currency = currency, category = category, merchantOrPayee = category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") transferNotes(target, note) else note))
             editingTarget = null
         })
     }
@@ -1769,6 +1769,14 @@ private fun SwipeTransactionRow(transaction: TransactionEntity, onDelete: () -> 
 
 @Composable
 private fun TransactionRow(t: TransactionEntity) {
+    val context = LocalContext.current
+    val defaultCurrency = remember { context.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE).getString("default_currency", "INR") ?: "INR" }
+    var convertedAmount by remember(t.transactionId, defaultCurrency) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(t.transactionId, t.currency, t.transactionDate, defaultCurrency) {
+        convertedAmount = if (t.currency == defaultCurrency) t.amount else runCatching {
+            t.amount * CurrencyRates.fetch(context, t.transactionDate, t.currency, defaultCurrency)
+        }.getOrNull()
+    }
     val expense = t.transactionType == "expense"
     val sign = when (t.transactionType) { "income" -> "+"; "expense" -> "−"; else -> "" }
     val tint = transactionTypeColor(t.transactionType)
@@ -1788,7 +1796,12 @@ private fun TransactionRow(t: TransactionEntity) {
                 if (t.notes.isNotBlank()) Text(t.notes, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(sign + moneyFormat().format(t.amount), color = tint, fontWeight = FontWeight.Bold)
+                if (t.currency == defaultCurrency) {
+                    Text(sign + moneyFormat(t.currency).format(t.amount), color = tint, fontWeight = FontWeight.Bold)
+                } else {
+                    Text(convertedAmount?.let { sign + moneyFormat(defaultCurrency).format(it) } ?: "Conversion unavailable", color = tint, fontWeight = FontWeight.Bold)
+                    Text(moneyFormat(t.currency).format(t.amount), color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
                 Text(t.transactionType.replaceFirstChar { c -> c.uppercase() }, color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -3049,7 +3062,7 @@ private fun transferNotes(target: String, note: String): String = if (target.sta
 private fun transferDestination(notes: String): String =
     Regex("To:\\s*(.*?)\\s*(?:·|$)").find(notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
 
-private fun moneyFormat(): NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
-    currency = Currency.getInstance("INR")
-    maximumFractionDigits = 0
+private fun moneyFormat(currencyCode: String = "INR"): NumberFormat = NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+    currency = runCatching { Currency.getInstance(currencyCode) }.getOrDefault(Currency.getInstance("INR"))
+    maximumFractionDigits = if (currencyCode in setOf("JPY", "KRW", "IDR", "VND")) 0 else 2
 }
