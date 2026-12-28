@@ -2982,10 +2982,7 @@ private fun TransactionDialog(
                         Text("AMOUNT", color = Green, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
-                                TextButton(onClick = { currencyExpanded = true }) {
-                                    Text(CurrencyRates.supported.firstOrNull { it.code == currency }?.symbol ?: currency, fontWeight = FontWeight.SemiBold)
-                                    Icon(Icons.Default.ArrowDropDown, null)
-                                }
+                                OutlinedTextField(value = currency, onValueChange = {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().widthIn(min = 112.dp), shape = RoundedCornerShape(12.dp), singleLine = true)
                                 ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
                                     CurrencyRates.supported.forEach { item ->
                                         DropdownMenuItem(text = { Text("${item.code} · ${item.name}") }, onClick = { currency = item.code; currencyExpanded = false })
