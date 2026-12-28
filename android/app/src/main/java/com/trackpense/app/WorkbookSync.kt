@@ -936,8 +936,9 @@ object WorkbookSync {
         // fallbacks can mistake the original purchase transaction for an additional
         // contribution and double-count the holding's initial invested amount.
         val entries = transactions.filter { item ->
-            item.transactionType.equals("investment", ignoreCase = true) &&
-                item.investmentId == holding.investmentId
+            InvestmentContributionMath.isLinkedContribution(
+                holding.investmentId, item.investmentId, item.transactionType
+            )
         }
         val convertedEntries = mutableMapOf<String, Double>()
         for (entry in entries) {
