@@ -3001,7 +3001,7 @@ private fun TransactionDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                     ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
-                        accounts.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { account = item.accountName; accountExpanded = false }) }
+                        accounts.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { account = item.accountName; currency = item.currency; accountExpanded = false }) }
                     }
                 }
                 if (type == "transfer") {
