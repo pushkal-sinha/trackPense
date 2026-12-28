@@ -66,7 +66,11 @@ object WorkbookSync {
                 var file = if (isFile) DocumentFile.fromSingleUri(context, treeUri) else folder!!.findFile(FILE_NAME)
                 if (isFile) require(file != null && file!!.exists()) { "The selected workbook could not be found." }
                 val isNewWorkbook = file == null
-                val workbook = if (isNewWorkbook) {
+                // A previous interrupted sync may have left the selected document at 0 bytes.
+                // Treat that as an empty destination and rebuild from Room, not as an XLSX input.
+                val isEmptyExistingWorkbook = file != null && file!!.length() == 0L
+                val isRecoveryExport = isNewWorkbook || isEmptyExistingWorkbook
+                val workbook = if (isRecoveryExport) {
                     XSSFWorkbook().also { createTemplate(it) }
                 } else {
                     val input = context.contentResolver.openInputStream(file!!.uri)
@@ -421,7 +425,7 @@ object WorkbookSync {
                     // Stage and validate the XLSX before touching the user's workbook.
                     // Keep a byte-for-byte backup so a provider write failure can be rolled back.
                     val stagedFile = File.createTempFile("trackpense_sync_", ".xlsx", context.cacheDir)
-                    val backupFile = if (!isNewWorkbook) File.createTempFile("trackpense_backup_", ".xlsx", context.cacheDir) else null
+                    val backupFile = if (!isRecoveryExport) File.createTempFile("trackpense_backup_", ".xlsx", context.cacheDir) else null
                     try {
                         FileOutputStream(stagedFile).use { stagedOutput ->
                             book.write(stagedOutput)
@@ -471,15 +475,15 @@ object WorkbookSync {
                     val conflictSummary = conflictIds.joinToString(",")
                     diagnosticPrefs.edit()
                         .putString("last_sync_at", LocalDateTime.now().toString())
-                        .putString("last_sync_mode", if (isNewWorkbook) "initial_export" else "two_way_sync")
+                        .putString("last_sync_mode", if (isRecoveryExport) "initial_export_or_recovery" else "two_way_sync")
                         .putInt("last_conflict_count", conflicts)
                         .putString("last_conflict_ids", conflictSummary)
-                        .putString("last_sync_message", if (isNewWorkbook) "New workbook initialized from local app data." else "Existing workbook synchronized.")
+                        .putString("last_sync_message", when { isNewWorkbook -> "New workbook initialized from local app data."; isEmptyExistingWorkbook -> "Empty workbook rebuilt from local app data."; else -> "Existing workbook synchronized." })
                         .putBoolean("workbook_initialized", true)
                         .apply()
                     WorkbookSyncResult(
                         importedTransactions, importedAccounts, importedAssets, conflicts,
-                        (if (isNewWorkbook) "New workbook created and initialized from app data" else "Workbook updated") +
+                        (when { isNewWorkbook -> "New workbook created and initialized from app data"; isEmptyExistingWorkbook -> "Empty workbook recovered from local app data"; else -> "Workbook updated" }) +
                             " · ${transactions.size} transactions · ${accounts.size} accounts · ${assetsMaster.size} assets exported" +
                             if (conflicts > 0) " · $conflicts conflicts need review (IDs: $conflictSummary)" else ""
                     )
