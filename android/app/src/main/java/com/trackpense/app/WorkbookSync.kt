@@ -867,13 +867,14 @@ object WorkbookSync {
         }
     }
 
-    private fun writeTransactions(sheet: Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+    private suspend fun writeTransactions(context: Context, sheet: Sheet, items: List<TransactionEntity>, conflicts: Set<String>, defaultCurrency: String) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(14).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
             val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
             val income = if (item.transactionType == "income") item.amount else 0.0
             val expense = if (item.transactionType == "expense") item.amount else 0.0
+            val converted = convertAmount(context, item.amount, item.currency, defaultCurrency, item.transactionDate)
             row.text(0,item.transactionDate); row.text(1,item.transactionDate.take(7)); row.text(2,item.transactionDate.take(4))
             row.text(3,item.description.ifBlank { item.merchantOrPayee.ifBlank { item.category } })
             row.text(4,item.category); row.text(5,item.subcategory); row.num(6,income); row.num(7,expense)
@@ -881,9 +882,36 @@ object WorkbookSync {
             row.text(12,item.notes); row.text(13,item.referenceNumber); row.text(14,item.transactionId); row.text(15,item.updatedAt)
             row.text(17,item.transactionType); row.text(18,item.investmentId.orEmpty())
             row.num(19,item.amount); row.text(20,item.currency)
+            if (item.transactionType == "income") {
+                if (converted == null) row.text(21, "Rate unavailable") else row.num(21, converted)
+                row.text(22, "")
+            } else if (item.transactionType == "expense") {
+                row.text(21, "")
+                if (converted == null) row.text(22, "Rate unavailable") else row.num(22, converted)
+            } else {
+                row.text(21, ""); row.text(22, "")
+            }
+            row.text(23, defaultCurrency)
             row.text(16,hash(transactionValues(row)))
         }
     }
+
+    private suspend fun convertAmount(context: Context, amount: Double, from: String, to: String, date: String): Double? {
+        if (from == to) return amount
+        return runCatching { amount * CurrencyRates.fetch(context, date, from, to) }
+            .getOrNull()?.takeIf { it.isFinite() }
+    }
+
+    private suspend fun convertedTotal(context: Context, items: List<TransactionEntity>, defaultCurrency: String): Double? {
+        var total = 0.0
+        for (item in items) {
+            val converted = convertAmount(context, item.amount, item.currency, defaultCurrency, item.transactionDate) ?: return null
+            total += converted
+        }
+        return total
+    }
+
+    private fun reportValue(value: Double?): Any = value ?: "Rate unavailable"
 
     private fun writeInvestments(sheet: Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
