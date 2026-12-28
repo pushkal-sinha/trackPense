@@ -796,7 +796,7 @@ private fun TrackPenseApp(
                                     val latest = (debtValuations.filter { it.debtId == debt.debtId } + DebtValuationEntity(debtId = debt.debtId, asOnDate = paymentDate, outstandingAmount = remaining, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
                                     dao.updateDebtBalance(debt.debtId, latest.outstandingAmount, latest.outstandingAmount <= 0.0, stamp)
                                     dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = paymentDate, outstandingAmount = remaining, createdAt = stamp))
-                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
                                     onDataChanged()
                                 }
                             }
@@ -883,7 +883,7 @@ private fun TrackPenseApp(
                                     val stamp = LocalDateTime.now().toString()
                                     dao.updateDebtBalance(debt.debtId, remaining, remaining <= 0.0, stamp)
                                     dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = LocalDate.now().toString(), outstandingAmount = remaining, createdAt = stamp))
-                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
+                                    dao.insertTransaction(TransactionEntity(transactionDate = LocalDate.now().toString(), transactionTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm:ss")), createdAt = stamp, updatedAt = stamp, transactionType = if (debt.direction == "I owe") "expense" else "income", amount = payment, category = if (debt.direction == "I owe") "Debt repayment" else "Debt received", merchantOrPayee = debt.personOrInstitution.ifBlank { debt.title }, notes = "Debt: " + debt.title))
                                     onDataChanged()
                                 }
                             }
@@ -1044,14 +1044,14 @@ private fun TrackPenseApp(
     }
 
     if (showEntry) {
-        TransactionDialog(accounts = accounts, holdings = investmentHoldings, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName ->
+        TransactionDialog(accounts = accounts, holdings = investmentHoldings, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName, time ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
                 val linkedInvestmentId = if (type == "investment") ensureInvestmentHolding(dao, investmentId, category, currency, date, stamp, holdingName) else null
                 dao.insertTransaction(
                     TransactionEntity(
                         transactionDate = date,
-                        transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                        transactionTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                         createdAt = stamp, updatedAt = stamp, transactionType = type,
                         amount = amount, currency = currency, accountName = account, category = category, investmentId = linkedInvestmentId,
                         merchantOrPayee = if (type == "investment") holdingName else category, notes = if (type == "transfer") transferNotes(target, note) else note
@@ -1379,7 +1379,7 @@ private fun RecurringTransactionDialog(
                             ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false },
                                 modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                                 shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surface) {
-                                categories.forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; categoryExpanded = false }) }
+                                categories.forEach { value -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(value), null, tint = Green, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text(value) } }, onClick = { category = value; categoryExpanded = false }) }
                             }
                         }
                         OutlinedTextField(investmentName, { investmentName = it }, label = { Text("New holding name") },
@@ -1391,7 +1391,7 @@ private fun RecurringTransactionDialog(
                         ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false },
                             modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surface) {
-                            categories.forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; categoryExpanded = false }) }
+                            categories.forEach { value -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(value), null, tint = Green, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text(value) } }, onClick = { category = value; categoryExpanded = false }) }
                         }
                     }
                 }
@@ -1802,9 +1802,9 @@ private fun HomeScreen(
         )
     }
     recentEditTarget?.let { transaction ->
-        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { recentEditTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName ->
+        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { recentEditTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName, time ->
             onUpdateTransaction(transaction.copy(
-                transactionDate = date, transactionType = type, amount = amount, currency = currency, category = category,
+                transactionDate = date, transactionTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm:ss")), transactionType = type, amount = amount, currency = currency, category = category,
                 merchantOrPayee = if (type == "investment") holdingName else category, investmentId = investmentId,
                 accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId,
                 accountName = account,
@@ -2025,8 +2025,8 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
     }
 
     editingTarget?.let { transaction ->
-        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName ->
-            onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, currency = currency, category = category, merchantOrPayee = if (type == "investment") holdingName else category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") transferNotes(target, note) else note))
+        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName, time ->
+            onUpdate(transaction.copy(transactionDate = date, transactionTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm:ss")), transactionType = type, amount = amount, currency = currency, category = category, merchantOrPayee = if (type == "investment") holdingName else category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") transferNotes(target, note) else note))
             editingTarget = null
         })
     }
@@ -3334,7 +3334,7 @@ private fun EmptyState(title: String, subtitle: String) {
 @Composable
 private fun TransactionDialog(
     accounts: List<AccountEntity>, holdings: List<InvestmentEntity> = emptyList(), onDismiss: () -> Unit,
-    onSave: (String, Double, String, String, String, String, String, String, String?, String) -> Unit,
+    onSave: (String, Double, String, String, String, String, String, String, String?, String, String) -> Unit,
     initial: TransactionEntity? = null
 ) {
     var type by remember { mutableStateOf(initial?.transactionType ?: "expense") }
@@ -3352,6 +3352,7 @@ private fun TransactionDialog(
     var target by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter("To: ")?.substringBefore(" · ") ?: accounts.getOrNull(1)?.accountName ?: "") }
     var note by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter(" · ", "") ?: initial?.notes.orEmpty()) }
     var date by remember { mutableStateOf(initial?.transactionDate ?: LocalDate.now().toString()) }
+    var time by remember { mutableStateOf(initial?.transactionTime?.take(5) ?: LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
@@ -3372,7 +3373,7 @@ private fun TransactionDialog(
     val creatingNewHolding = type == "investment" && selectedInvestmentId == CREATE_NEW_INVESTMENT_ID
     val resolvedCategory = if (type == "investment") category else if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
-    val validDate = runCatching { LocalDate.parse(date) }.isSuccess
+    val validDate = runCatching { LocalDate.parse(date); LocalTime.parse(time) }.isSuccess
     val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && (externalTransfer || target != account)))
 
     if (showDatePicker) {
@@ -3603,6 +3604,8 @@ private fun TransactionDialog(
                         if (accounts.size < 2) Text("Add another account to transfer between your own accounts.", color = Red, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                OutlinedTextField(time, { time = it }, label = { Text("Time (HH:mm)") }, placeholder = { Text("14:30") },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                 OutlinedTextField(
                     value = date,
                     onValueChange = {},
@@ -3622,7 +3625,7 @@ private fun TransactionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank())) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment") selectedInvestmentId else null, if (type == "investment") (selectedHolding?.name ?: newHoldingName.trim()) else "") },
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank())) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment") selectedInvestmentId else null, if (type == "investment") (selectedHolding?.name ?: newHoldingName.trim()) else "", time) },
                 enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank()), shape = RoundedCornerShape(14.dp)) {
                 Text(if (initial == null) "Save transaction" else "Save changes")
             }
