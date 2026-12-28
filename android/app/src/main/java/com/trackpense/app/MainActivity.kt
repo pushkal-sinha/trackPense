@@ -320,8 +320,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val onDefaultCurrencyChange: (String) -> Unit = { code ->
-                defaultCurrency = code
-                preferences.edit().putString("default_currency", code).apply()
+                if (code != defaultCurrency) {
+                    defaultCurrency = code
+                    preferences.edit().putString("default_currency", code).apply()
+                    workbookStatus = "Default currency changed. Updating workbook…"
+                    queueWorkbookSync()
+                }
             }
             val onFetchRates: () -> Unit = {
                 lifecycleScope.launch {
