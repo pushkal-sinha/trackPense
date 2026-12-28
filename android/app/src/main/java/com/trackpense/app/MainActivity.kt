@@ -79,6 +79,8 @@ import kotlinx.coroutines.withContext
 
 
 
+@Volatile private var activeDefaultCurrency: String = "INR"
+
 private fun accentColor(name: String): Color = when (name) {
     "Blue" -> Color(0xFF3978D4)
     "Purple" -> Color(0xFF8860C9)
@@ -305,6 +307,7 @@ class MainActivity : ComponentActivity() {
          setContent {
             var themeMode by remember { mutableStateOf(preferences.getString("theme_mode", "System") ?: "System") }
             var defaultCurrency by remember { mutableStateOf(preferences.getString("default_currency", "INR") ?: "INR") }
+            activeDefaultCurrency = defaultCurrency
             var rateStatus by remember { mutableStateOf("Last updated: ${CurrencyRates.lastUpdated(this@MainActivity)}") }
             LaunchedEffect(defaultCurrency) {
                 if (CurrencyRates.shouldRefresh(this@MainActivity)) {
@@ -3078,7 +3081,7 @@ private fun transferNotes(target: String, note: String): String = if (target.sta
 private fun transferDestination(notes: String): String =
     Regex("To:\\s*(.*?)\\s*(?:·|$)").find(notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
 
-private fun moneyFormat(currencyCode: String = "INR"): NumberFormat = NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+private fun moneyFormat(currencyCode: String = activeDefaultCurrency): NumberFormat = NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
     currency = runCatching { Currency.getInstance(currencyCode) }.getOrDefault(Currency.getInstance("INR"))
     maximumFractionDigits = if (currencyCode in setOf("JPY", "KRW", "IDR", "VND")) 0 else 2
 }
