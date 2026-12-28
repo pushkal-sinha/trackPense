@@ -1,59 +1,83 @@
 package com.trackpense.app
 
-import android.os.Bundle
+import DateTimeFormatter
+import Locale
+import TextAlign
+import UUID
+import YearMonth
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.app.KeyguardManager
+import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
+import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.*
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import isSystemInDarkTheme
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Currency
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+
 
 private fun accentColor(name: String): Color = when (name) {
     "Blue" -> Color(0xFF3978D4)
@@ -153,7 +177,7 @@ class MainActivity : ComponentActivity() {
     private var workbookSyncRequestedAgain = false
     @Volatile private var resetInProgress = false
     private val dao by lazy { TrackPenseDatabase.get(this).dao() }
-    private lateinit var credentialLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
+    private lateinit var credentialLauncher: ActivityResultLauncher<Intent>
     private var appLockEnabled by mutableStateOf(false)
     private var profileName by mutableStateOf("")
     private var appUnlocked by mutableStateOf(true)
@@ -262,7 +286,7 @@ class MainActivity : ComponentActivity() {
             val dark = when (themeMode) {
                 "Dark" -> true
                 "Light" -> false
-                else -> androidx.compose.foundation.isSystemInDarkTheme()
+                else -> isSystemInDarkTheme()
             }
             val colors = if (dark) darkColorScheme(
                 primary = accent, onPrimary = Color.Black,
@@ -284,7 +308,7 @@ class MainActivity : ComponentActivity() {
                 outline = Color(0xFF7C897F), error = Color(0xFFB3261E)
             )
             MaterialTheme(colorScheme = colors) {
-                androidx.compose.runtime.SideEffect {
+                SideEffect {
                     window.statusBarColor = android.graphics.Color.parseColor(if (dark) "#000000" else "#F6F7F2")
                     val flags = window.decorView.systemUiVisibility
                     window.decorView.systemUiVisibility = if (dark) {
@@ -460,7 +484,7 @@ private fun TrackPenseApp(
     val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
     val externalTransfers = transactions.filter { it.transactionType == "transfer" && it.notes.contains("· External ·") }.sumOf { it.amount }
     val net = income - expenses - investments - externalTransfers
-    val tabletLayout = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
+    val tabletLayout = LocalConfiguration.current.screenWidthDp >= 700
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isRefreshing,
@@ -749,7 +773,7 @@ private fun TrackPenseApp(
                         if (recurringCatchUpTotal > 0) "Adding missed recurring transactions so your balances and reports stay up to date."
                         else recurringCatchUpMessage,
                         color = Muted, style = MaterialTheme.typography.bodyMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
                     if (recurringCatchUpTotal > 0) {
                         Text(recurringCatchUpProgress.toString() + " of " + recurringCatchUpTotal + " transactions", color = Green, style = MaterialTheme.typography.labelMedium)
@@ -932,7 +956,7 @@ private fun TrackPenseApp(
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
                 dao.insertAccount(AccountEntity(
-                    accountId = java.util.UUID.randomUUID().toString(),
+                    accountId = UUID.randomUUID().toString(),
                     accountName = name, institution = bank, accountType = "bank",
                     openingBalance = opening, createdAt = stamp, updatedAt = stamp
                 ))
@@ -1061,10 +1085,10 @@ private fun RecurringTransactionDialog(
     val validDate = runCatching { LocalDate.parse(date); true }.getOrDefault(false)
     if (showDatePicker) {
         val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
-        val pickerState = androidx.compose.material3.rememberDatePickerState(
+        val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = initialDate.toEpochDay() * 86_400_000L
         )
-        androidx.compose.material3.DatePickerDialog(
+        DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
@@ -1073,7 +1097,7 @@ private fun RecurringTransactionDialog(
                 }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
-        ) { androidx.compose.material3.DatePicker(state = pickerState) }
+        ) { DatePicker(state = pickerState) }
     }
     val validAmount = amount.toDoubleOrNull()?.let { it > 0.0 } == true
     val validAccount = accounts.any { it.accountName == account } && (type != "transfer" || (target.isNotBlank() && target != account))
@@ -1187,8 +1211,8 @@ private fun HomeScreen(
     var recentEditTarget by remember { mutableStateOf<TransactionEntity?>(null) }
     var recentDeleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
     var showCardSettings by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val preferences = remember { context.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE) }
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("trackpense", Context.MODE_PRIVATE) }
     var cardMode by remember { mutableStateOf(preferences.getString("home_card_mode", "expenses") ?: "expenses") }
     var selectedAccountId by remember { mutableStateOf(preferences.getString("home_card_account_id", "") ?: "") }
     var accountMenuExpanded by remember { mutableStateOf(false) }
@@ -1435,7 +1459,7 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun MetricCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, modifier: Modifier = Modifier) {
+private fun MetricCard(title: String, value: String, icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
     Card(
         modifier,
         shape = RoundedCornerShape(22.dp),
@@ -1565,7 +1589,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Type", color = Muted, style = MaterialTheme.typography.labelMedium)
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         items(listOf("All", "expense", "income", "investment", "transfer")) { value ->
                             FilterChip(selected = draftFilter.equals(value, true), onClick = { draftFilter = value },
                                 label = { Text(value.replaceFirstChar { it.uppercase() }) })
@@ -1651,7 +1675,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
 @Composable
 private fun SwipeTransactionRow(transaction: TransactionEntity, onDelete: () -> Unit, onEdit: () -> Unit) {
     var dragOffset by remember(transaction.transactionId) { mutableFloatStateOf(0f) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     val threshold = with(density) { 82.dp.toPx() }
     Box(
         Modifier.fillMaxWidth()
@@ -1686,7 +1710,7 @@ private fun SwipeTransactionRow(transaction: TransactionEntity, onDelete: () -> 
                 Icon(Icons.Default.DeleteOutline, null, tint = Red)
             }
         }
-        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(dragOffset.toInt(), 0) }) {
+        Box(Modifier.offset { IntOffset(dragOffset.toInt(), 0) }) {
             TransactionRow(transaction)
         }
     }
@@ -2047,7 +2071,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     val today = LocalDate.now()
     val recordedYears = transactions.mapNotNull { runCatching { LocalDate.parse(it.transactionDate.take(10)).year }.getOrNull() }.distinct().sortedDescending()
     val years = (recordedYears + today.year).distinct().sortedDescending()
-    val months = (1..12).map { it to java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) }
+    val months = (1..12).map { it to Month.of(it).getDisplayName(TextStyle.FULL, Locale.getDefault()) }
     var level by remember { mutableStateOf("Overall") }
     var selectedYear by remember { mutableIntStateOf(today.year) }
     var selectedMonth by remember { mutableIntStateOf(today.monthValue) }
@@ -2087,13 +2111,13 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         "Yearly" -> (1..12).map { month ->
             val prefix = "%04d-%02d".format(selectedYear, month)
             val data = transactions.filter { it.transactionDate.startsWith(prefix) }
-            Triple(java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()),
+            Triple(Month.of(month).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
                 data.filter { it.transactionType == "income" }.sumOf { it.amount },
                 data.filter { it.transactionType == "expense" }.sumOf { it.amount })
         }
         "Monthly" -> (0..4).map { week ->
             val startDay = week * 7 + 1
-            val endDay = minOf(startDay + 6, java.time.YearMonth.of(selectedYear, selectedMonth).lengthOfMonth())
+            val endDay = minOf(startDay + 6, YearMonth.of(selectedYear, selectedMonth).lengthOfMonth())
             val data = periodTransactions.filter { item ->
                 val day = runCatching { LocalDate.parse(item.transactionDate.take(10)).dayOfMonth }.getOrNull()
                 day != null && day in startDay..endDay
@@ -2107,7 +2131,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 data.filter { it.transactionType == "expense" }.sumOf { it.amount })
         }
     }
-    val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third, kotlin.math.abs(it.second - it.third)) }?.coerceAtLeast(1.0) ?: 1.0
+    val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third, abs(it.second - it.third)) }?.coerceAtLeast(1.0) ?: 1.0
     val totalCategorySpend = categoryGroups.sumOf { it.second }.coerceAtLeast(1.0)
     val averageMonthlySpend = when (level) {
         "Monthly" -> periodExpenses
@@ -2205,11 +2229,11 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                                 Box(Modifier.fillMaxWidth((bucketExpense / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
                             }
                             Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
-                                Box(Modifier.fillMaxWidth((kotlin.math.abs(bucketIncome - bucketExpense) / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Gold, CircleShape))
+                                Box(Modifier.fillMaxWidth((abs(bucketIncome - bucketExpense) / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Gold, CircleShape))
                             }
                         }
                         Spacer(Modifier.width(7.dp))
-                        Text(money.format(bucketExpense), modifier = Modifier.width(78.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                        Text(money.format(bucketExpense), modifier = Modifier.width(78.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -2663,7 +2687,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
     }
 }
 @Composable
-private fun SettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, status: String) {
+private fun SettingsRow(icon: ImageVector, title: String, subtitle: String, status: String) {
     Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Green)
@@ -2683,7 +2707,7 @@ private fun EmptyState(title: String, subtitle: String) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Inbox, null, tint = Green, modifier = Modifier.size(30.dp))
             Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         }
     }
 }
@@ -2721,10 +2745,10 @@ private fun TransactionDialog(
 
     if (showDatePicker) {
         val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
-        val pickerState = androidx.compose.material3.rememberDatePickerState(
+        val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = initialDate.toEpochDay() * 86_400_000L
         )
-        androidx.compose.material3.DatePickerDialog(
+        DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
@@ -2738,7 +2762,7 @@ private fun TransactionDialog(
                 TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
             }
         ) {
-            androidx.compose.material3.DatePicker(state = pickerState)
+            DatePicker(state = pickerState)
         }
     }
 
@@ -2935,6 +2959,6 @@ private fun transferDestination(notes: String): String =
     Regex("To:\\s*(.*?)\\s*(?:·|$)").find(notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
 
 private fun moneyFormat(): NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply {
-    currency = java.util.Currency.getInstance("INR")
+    currency = Currency.getInstance("INR")
     maximumFractionDigits = 0
 }
