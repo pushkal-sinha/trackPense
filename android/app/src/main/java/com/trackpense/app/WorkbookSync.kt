@@ -695,7 +695,7 @@ object WorkbookSync {
             setFillForegroundColor(IndexedColors.LIGHT_TURQUOISE.index); setFillPattern(FillPatternType.SOLID_FOREGROUND)
             setAlignment(HorizontalAlignment.CENTER); setVerticalAlignment(VerticalAlignment.CENTER)
             setFont(book.createFont().apply { setBold(true); setColor(dark); setFontHeightInPoints(16) })
-            setDataFormat(book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00"))
+            setDataFormat(book.createDataFormat().getFormat(moneyFormat))
         }
         val percentStyle=book.createCellStyle().apply { cloneStyleFrom(valueStyle); setDataFormat(book.createDataFormat().getFormat("0.0%")) }
         val cards=listOf(
@@ -715,7 +715,9 @@ object WorkbookSync {
         dash.setDefaultRowHeightInPoints(22f)
     }
 
-    private fun applyWorkbookStyling(book: Workbook) {
+    private fun applyWorkbookStyling(book: Workbook, defaultCurrency: String) {
+        val currencySymbol = runCatching { java.util.Currency.getInstance(defaultCurrency).symbol }.getOrDefault(defaultCurrency)
+        val moneyFormat = "\"$currencySymbol\"#,##0.00;[Red]-\"$currencySymbol\"#,##0.00"
         val titleStyle = book.createCellStyle().apply {
             setFillForegroundColor(IndexedColors.DARK_BLUE.index)
             setFillPattern(FillPatternType.SOLID_FOREGROUND)
@@ -1003,19 +1005,25 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private fun writeNetWorth(
-        sheet: Sheet,
-        accounts: List<AccountEntity>,
-        accountBalances: Map<String, Double>,
-        assets: List<AssetEntity>,
-        investments: List<InvestmentEntity>,
-        debts: List<DebtEntity>
-    ) {
+    private suspend fun writeNetWorth(context: Context, sheet: Sheet, accounts: List<AccountEntity>, accountBalances: Map<String, Double>, assets: List<AssetEntity>, investments: List<InvestmentEntity>, debts: List<DebtEntity>, defaultCurrency: String) {
         val rows = mutableListOf<List<Any>>()
-        accounts.forEach { rows.add(listOf(it.accountName, "Account", accountBalances[it.accountId] ?: it.openingBalance, it.institution)) }
-        assets.forEach { rows.add(listOf(it.name, it.category, it.currentValue, it.notes)) }
-        investments.forEach { rows.add(listOf(it.name, "Investment · ${it.category}", it.currentValue, it.platform)) }
-        debts.forEach { rows.add(listOf(it.title, "Debt · ${it.direction}", -it.outstandingAmount, it.personOrInstitution)) }
+        val today = LocalDate.now().toString()
+        accounts.forEach { item ->
+            val value = convertAmount(context, accountBalances[item.accountId] ?: item.openingBalance, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.accountName, "Account", reportValue(value), item.institution, defaultCurrency))
+        }
+        assets.forEach { item ->
+            val value = convertAmount(context, item.currentValue, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.name, item.category, reportValue(value), item.notes, defaultCurrency))
+        }
+        investments.forEach { item ->
+            val value = convertAmount(context, item.currentValue, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.name, "Investment · ${item.category}", reportValue(value), item.platform, defaultCurrency))
+        }
+        debts.forEach { item ->
+            val value = convertAmount(context, item.outstandingAmount, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.title, "Debt · ${item.direction}", value?.let { -it } ?: "Rate unavailable", item.personOrInstitution, defaultCurrency))
+        }
         writeTableRows(sheet, rows)
     }
 
@@ -1030,35 +1038,33 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private fun writeDashboard(
-        sheet: Sheet,
-        transactions: List<TransactionEntity>,
-        accounts: List<AccountEntity>,
-        accountBalances: Map<String, Double>,
-        assets: List<AssetEntity>,
-        investments: List<InvestmentEntity>,
-        debts: List<DebtEntity>
-    ) {
-        val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
-        val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
-        val investmentFlows = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
-        val investmentValue = investments.sumOf { it.currentValue }
-        val netWorth = accounts.sumOf { accountBalances[it.accountId] ?: it.openingBalance } +
-            assets.sumOf { it.currentValue } + investmentValue - debts.sumOf { it.outstandingAmount }
-        fun setNumber(row:Int,col:Int,value:Double) {
-            val cell=(sheet.getRow(row)?:sheet.createRow(row)).getCell(col) ?: sheet.getRow(row)!!.createCell(col)
-            cell.setCellValue(value)
+    private suspend fun writeDashboard(context: Context, sheet: Sheet, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, accountBalances: Map<String, Double>, assets: List<AssetEntity>, investments: List<InvestmentEntity>, debts: List<DebtEntity>, defaultCurrency: String) {
+        val income = convertedTotal(context, transactions.filter { it.transactionType == "income" }, defaultCurrency)
+        val expenses = convertedTotal(context, transactions.filter { it.transactionType == "expense" }, defaultCurrency)
+        val investmentFlows = convertedTotal(context, transactions.filter { it.transactionType == "investment" }, defaultCurrency)
+        val today = LocalDate.now().toString()
+        val accountValues = accounts.map { convertAmount(context, accountBalances[it.accountId] ?: it.openingBalance, it.currency, defaultCurrency, today) }
+        val assetValues = assets.map { convertAmount(context, it.currentValue, it.currency, defaultCurrency, today) }
+        val investmentValues = investments.map { convertAmount(context, it.currentValue, it.currency, defaultCurrency, today) }
+        val debtValues = debts.map { convertAmount(context, it.outstandingAmount, it.currency, defaultCurrency, today) }
+        val investmentValue = if (investmentValues.all { it != null }) investmentValues.filterNotNull().sum() else null
+        val netWorth = if (accountValues.all { it != null } && assetValues.all { it != null } && investmentValue != null && debtValues.all { it != null })
+            accountValues.filterNotNull().sum() + assetValues.filterNotNull().sum() + investmentValue - debtValues.filterNotNull().sum() else null
+        val netSavings = if (income != null && expenses != null && investmentFlows != null) income - expenses - investmentFlows else null
+        fun setValue(row: Int, col: Int, value: Any?) {
+            val cell = (sheet.getRow(row) ?: sheet.createRow(row)).getCell(col) ?: sheet.getRow(row)!!.createCell(col)
+            when (value) { is Number -> cell.setCellValue(value.toDouble()); else -> cell.setCellValue(value?.toString() ?: "Rate unavailable") }
         }
-        setNumber(6,0,income); setNumber(6,2,expenses); setNumber(6,4,income-expenses-investmentFlows)
-        setNumber(6,6,if(income>0) (income-expenses-investmentFlows)/income else 0.0)
-        setNumber(10,0,investmentFlows); setNumber(10,2,investmentValue); setNumber(10,4,netWorth)
-        val checks=listOf(
-            transactions.size.toDouble(),
-            transactions.count { it.transactionType=="transfer" }.toDouble(),
-            accounts.size.toDouble(),
-            transactions.count { it.transactionType=="expense" && it.category.isBlank() }.toDouble()
-        )
-        checks.forEachIndexed { i,v -> setNumber(14+i,1,v) }
+        setValue(6,0,income ?: "Rate unavailable")
+        setValue(6,2,expenses ?: "Rate unavailable")
+        setValue(6,4,netSavings ?: "Rate unavailable")
+        setValue(6,6,if (income != null && netSavings != null && income > 0) netSavings / income else "Rate unavailable")
+        setValue(10,0,investmentFlows ?: "Rate unavailable")
+        setValue(10,2,investmentValue ?: "Rate unavailable")
+        setValue(10,4,netWorth ?: "Rate unavailable")
+        listOf(transactions.size.toDouble(), transactions.count { it.transactionType == "transfer" }.toDouble(), accounts.size.toDouble(), transactions.count { it.transactionType == "expense" && it.category.isBlank() }.toDouble())
+            .forEachIndexed { index, value -> setValue(14 + index, 1, value) }
+        (sheet.getRow(0) ?: sheet.createRow(0)).getCell(0)?.setCellValue("TRACKPENSE DASHBOARD · $defaultCurrency")
     }
 
     private fun writeTableRows(sheet: Sheet, rows: List<List<Any>>) {
