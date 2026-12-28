@@ -2470,7 +2470,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     var convertedInvestmentValuations by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var unavailableInvestmentValuations by remember { mutableStateOf<Set<String>>(emptySet()) }
     var allTimePortfolioValue by remember { mutableStateOf<Double?>(0.0) }
-    LaunchedEffect(investmentValuations, investmentHoldings, defaultCurrency) {
+    LaunchedEffect(investmentValuations, investmentHoldings, transactions, defaultCurrency) {
         val converted = mutableMapOf<String, Double>()
         val unavailable = mutableSetOf<String>()
         val currencies = investmentHoldings.associate { it.investmentId to it.currency }
