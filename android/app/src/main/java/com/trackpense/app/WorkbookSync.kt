@@ -408,11 +408,11 @@ object WorkbookSync {
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
-                    ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (Original)","Outstanding (Original)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
+                    ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (Original)","Outstanding (Original)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type","Currency"))
                     ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (Original)","Recorded At","Currency"))
                     ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (Original)","Recorded At","Currency"))
-                    ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (Default Currency)","Expenses (Default Currency)","Investments (Default Currency)","Net Savings (Default Currency)"))
-                    ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+                    ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (Mixed Currency; Unconverted)","Expenses (Mixed Currency; Unconverted)","Investments (Mixed Currency; Unconverted)","Net Savings (Mixed Currency; Unconverted)"))
+                    ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (Mixed Currency; Unconverted)","Expenses (Mixed Currency; Unconverted)","Investments (Mixed Currency; Unconverted)","Net Savings (Mixed Currency; Unconverted)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
                     ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Annual Spend (Default Currency)","Share of Expenses","Monthly Average (Default Currency)","Notes / Budget (Default Currency)"))
                     ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (Original)","Notes","Currency"))
@@ -1068,9 +1068,8 @@ object WorkbookSync {
             row.text(0,item.title); row.text(1,item.direction); row.text(2,item.personOrInstitution)
             row.num(3,item.originalAmount); row.num(4,item.outstandingAmount); row.text(5,item.startDate)
             row.text(6,item.dueDate); row.num(7,item.interestRate); row.text(8,item.notes)
-            row.text(9,item.debtId); row.text(10,item.updatedAt)
-            row.text(11,hash(listOf(item.title,item.direction,item.personOrInstitution,item.originalAmount.toString(),item.outstandingAmount.toString(),item.startDate,item.dueDate,item.interestRate.toString(),item.notes,item.debtType)))
-            row.text(12,item.debtType)
+            row.text(9,item.debtId); row.text(10,item.updatedAt); row.text(12,item.debtType); row.text(13,item.currency)
+            row.text(11,hash(listOf(item.title,item.direction,item.personOrInstitution,item.originalAmount.toString(),item.outstandingAmount.toString(),item.startDate,item.dueDate,item.interestRate.toString(),item.notes,item.debtType,item.currency)))
         }
     }
 
