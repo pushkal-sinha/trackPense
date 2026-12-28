@@ -1,6 +1,6 @@
 package com.trackpense.app
 
-import BorderStroke
+import androidx.compose.foundation.BorderStroke
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
