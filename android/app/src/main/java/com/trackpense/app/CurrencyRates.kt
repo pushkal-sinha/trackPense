@@ -39,7 +39,30 @@ object CurrencyRates {
     fun cached(context: Context, date: String, from: String, to: String): Double? {
         if (from == to) return 1.0
         val p = prefs(context)
-        return if (p.contains(key(date, from, to))) p.getFloat(key(date, from, to), 0f).toDouble().takeIf { it > 0 } else null
+        return p.getString(key(date, from, to), null)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+            ?: if (p.contains(key(date, from, to))) p.getFloat(key(date, from, to), 0f).toDouble().takeIf { it > 0.0 } else null
+    }
+
+    private fun downloadRates(date: String, base: String): JSONObject {
+        val code = base.lowercase()
+        val urls = listOf(
+            "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@$date/v1/currencies/$code.json",
+            "https://$date.currency-api.pages.dev/v1/currencies/$code.json"
+        )
+        var lastError: Exception? = null
+        for (address in urls) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(address).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000; readTimeout = 15000; requestMethod = "GET"
+                    setRequestProperty("Accept", "application/json"); setRequestProperty("User-Agent", "TrackPense/1.0")
+                }
+                val response = connection.responseCode
+                if (response !in 200..299) throw java.io.IOException("Rate provider returned HTTP $response")
+                return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            } catch (error: Exception) { lastError = error } finally { connection?.disconnect() }
+        }
+        throw java.io.IOException("Unable to download $base exchange rates for $date.", lastError)
     }
 
     suspend fun fetch(context: Context, date: String, from: String, to: String): Double =
@@ -47,49 +70,35 @@ object CurrencyRates {
             require(from in supported.map { it.code } && to in supported.map { it.code }) { "Unsupported currency." }
             if (from == to) return@withContext 1.0
             cached(context, date, from, to)?.let { return@withContext it }
-            val parsedDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
-            val url = URL("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@$parsedDate/v1/currencies/${from.lowercase()}.json")
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 12000
-                requestMethod = "GET"
-            }
-            try {
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val rate = JSONObject(body).getJSONObject(from.lowercase()).getDouble(to.lowercase())
-                require(rate > 0.0 && rate.isFinite()) { "Invalid exchange rate returned." }
-                prefs(context).edit().putFloat(key(date, from, to), rate.toFloat()).apply()
-                rate
-            } finally { connection.disconnect() }
+            val requestedDate = runCatching { LocalDate.parse(date).toString() }.getOrDefault(LocalDate.now().toString())
+            val json = downloadRates(requestedDate, from)
+            val value = json.getJSONObject(from.lowercase()).getDouble(to.lowercase())
+            require(value > 0.0 && value.isFinite()) { "Invalid exchange rate returned." }
+            prefs(context).edit().putString(key(date, from, to), value.toString()).putString(key(date, to, from), (1.0 / value).toString()).apply()
+            value
         }
 
     suspend fun refreshLatest(context: Context, base: String): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val symbols = supported.map { it.code }.filter { it != base }.joinToString(",")
-            val url = URL("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${base.lowercase()}.json")
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 12000
-            }
-            try {
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(body)
-                val date = json.getString("date")
-                val rates = json.getJSONObject("rates")
-                val editor = prefs(context).edit().putString("latest_rate_date", date).putString("latest_rate_base", base)
-                val now = LocalDate.now().toString()
-                for (currency in supported) {
-                    if (currency.code == base) editor.putFloat(key(now, base, base), 1f)
-                    else if (rates.has(currency.code.lowercase())) editor.putFloat(key(now, base, currency.code), rates.getDouble(currency.code.lowercase()).toFloat())
+            require(base in supported.map { it.code }) { "Unsupported base currency: $base" }
+            val json = downloadRates("latest", base)
+            val rates = json.getJSONObject(base.lowercase())
+            val date = json.optString("date", LocalDate.now().toString())
+            val editor = prefs(context).edit().putString("latest_rate_date", date).putString("latest_rate_base", base)
+            supported.forEach { item ->
+                if (item.code == base) editor.putString(key(date, base, base), "1.0")
+                else if (rates.has(item.code.lowercase())) {
+                    val value = rates.getDouble(item.code.lowercase())
+                    if (value > 0.0 && value.isFinite()) {
+                        editor.putString(key(date, base, item.code), value.toString())
+                        editor.putString(key(date, item.code, base), (1.0 / value).toString())
+                    }
                 }
-                editor.putLong("last_refresh", System.currentTimeMillis()).apply()
-                "Rates updated: $date"
-            } finally { connection.disconnect() }
+            }
+            editor.putLong("last_refresh", System.currentTimeMillis()).apply()
+            "Rates updated: $date"
         }
 
-    fun lastUpdated(context: Context): String =
-        prefs(context).getString("latest_rate_date", "Not fetched yet") ?: "Not fetched yet"
-
-    fun shouldRefresh(context: Context): Boolean =
-        System.currentTimeMillis() - prefs(context).getLong("last_refresh", 0L) >= 24L * 60 * 60 * 1000
+    fun lastUpdated(context: Context): String = prefs(context).getString("latest_rate_date", "Not fetched yet") ?: "Not fetched yet"
+    fun shouldRefresh(context: Context): Boolean = System.currentTimeMillis() - prefs(context).getLong("last_refresh", 0L) >= 24L * 60 * 60 * 1000
 }
