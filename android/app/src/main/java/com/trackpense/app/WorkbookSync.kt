@@ -444,6 +444,14 @@ object WorkbookSync {
                     val recurringSheetForRead = book.getSheet("Recurring")
                     val recurringHeader = recurringSheetForRead.getRow(2)
                     val legacyRecurringLayout = recurringHeader?.string(4)?.contains("Next Date", true) == true
+                    val deletedRecurringIds = dao.deletedRecurringIds().toSet()
+                    for (index in recurringSheetForRead.lastRowNum downTo 3) {
+                        val row = recurringSheetForRead.getRow(index) ?: continue
+                        if (row.string(10) in deletedRecurringIds) {
+                            recurringSheetForRead.removeRow(row)
+                            if (index < recurringSheetForRead.lastRowNum) recurringSheetForRead.shiftRows(index + 1, recurringSheetForRead.lastRowNum, -1)
+                        }
+                    }
                     val localRecurring = dao.allRecurringTransactions().associateBy { it.recurringId }.toMutableMap()
                     for (rowIndex in 3..recurringSheetForRead.lastRowNum) {
                         val row = recurringSheetForRead.getRow(rowIndex) ?: continue
