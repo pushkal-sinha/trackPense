@@ -507,7 +507,7 @@ private fun TrackPenseApp(
                             category = current.category, merchantOrPayee = current.category, investmentId = linkedInvestmentId,
                             notes = transactionNotes, isRecurring = true, recurrenceRule = current.recurringId
                         ))
-                        val next = nextOccurrence(due, current.recurrenceFrequency, current.recurrenceDay)
+                        val next = nextOccurrence(due, current.recurrenceFrequency, current.recurrenceDay, LocalDate.parse(current.startDate).monthValue)
                         current = current.copy(nextDueDate = next.toString(), updatedAt = stamp)
                         dao.insertRecurringTransaction(current)
                         due = next
@@ -1156,8 +1156,8 @@ private fun nextOccurrenceOnOrAfter(today: LocalDate, recurrenceDay: Int): Local
 
 private fun nextMonthlyOccurrence(current: LocalDate, recurrenceDay: Int): LocalDate =
     RecurrenceScheduleMath.nextMonthlyOccurrence(current, recurrenceDay)
-private fun nextOccurrence(current: LocalDate, frequency: String, recurrenceDay: Int): LocalDate =
-    RecurrenceScheduleMath.nextOccurrence(current, frequency, recurrenceDay)
+private fun nextOccurrence(current: LocalDate, frequency: String, recurrenceDay: Int, recurrenceMonth: Int = current.monthValue): LocalDate =
+    RecurrenceScheduleMath.nextOccurrence(current, frequency, recurrenceDay, recurrenceMonth)
 private fun nextOccurrenceOnOrAfter(today: LocalDate, frequency: String, startDate: LocalDate, recurrenceDay: Int): LocalDate =
     RecurrenceScheduleMath.nextOccurrenceOnOrAfter(today, frequency, startDate, recurrenceDay)
 
