@@ -443,7 +443,10 @@ object WorkbookSync {
                     try {
                         FileOutputStream(stagedFile).use { stagedOutput ->
                             book.write(stagedOutput)
-                            stagedOutput.fd.sync()
+                            // This is a cache staging file, not the user's document.
+                            // Some Android/OEM filesystems reject FileDescriptor.sync()
+                            // for cache-backed descriptors even after a successful write.
+                            stagedOutput.flush()
                         }
                         // A successful POI write is not enough: reopen the staged package to
                         // catch truncated or structurally invalid XLSX output before replacement.
@@ -454,7 +457,12 @@ object WorkbookSync {
                         if (backupFile != null) {
                             val backupInput = context.contentResolver.openInputStream(file!!.uri)
                                 ?: error("Could not create a safety backup of the existing workbook.")
-                            backupInput.use { input -> FileOutputStream(backupFile).use { output -> input.copyTo(output); output.fd.sync() } }
+                            backupInput.use { input ->
+                                FileOutputStream(backupFile).use { output ->
+                                    input.copyTo(output)
+                                    output.flush()
+                                }
+                            }
                             require(backupFile.length() > 0L) { "The existing workbook backup is empty; sync was stopped." }
                         }
                         try {
