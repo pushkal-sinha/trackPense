@@ -416,7 +416,7 @@ object WorkbookSync {
                     ensureHeader(portfolioSheet, 2, listOf("Investment / Fund","Type","Platform","Purchase Date","Initial Invested (Original)","Current Value (Original)","Currency","TrackPense ID","Updated At","Snapshot","Invested (Default Currency)","Current Value (Default Currency)","Reporting Currency"))
                     writeInvestmentPortfolio(context, portfolioSheet, investmentsMaster, investmentValuationsMaster, transactions, defaultCurrency)
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (Original)","Outstanding (Original)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type","Currency"))
-                    ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (Original)","Recorded At","Currency"))
+                    ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (Original)","Recorded At","Currency","Value (Default Currency)","Reporting Currency"))
                     ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (Original)","Recorded At","Currency"))
                     ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income ($defaultCurrency)","Expenses ($defaultCurrency)","Investments ($defaultCurrency)","Net Savings ($defaultCurrency)"))
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income ($defaultCurrency)","Expenses ($defaultCurrency)","Investments ($defaultCurrency)","Net Savings ($defaultCurrency)"))
@@ -464,7 +464,7 @@ object WorkbookSync {
                     ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (Original)","Current Value (Original)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot","Currency"))
                     writeAssets(assetsSheet, dao.allAssets(), conflictIds)
                     writeDebts(book.getSheet("Debts"), dao.allDebts())
-                    writeInvestmentValuations(book.getSheet("Investment Valuations"), investmentValuationsMaster, investmentsMaster)
+                    writeInvestmentValuations(context, book.getSheet("Investment Valuations"), investmentValuationsMaster, investmentsMaster, defaultCurrency)
                     writeDebtValuations(book.getSheet("Debt History"), dao.allDebtValuations(), dao.allDebts())
                     applyWorkbookStyling(book, defaultCurrency)
 
@@ -1197,14 +1197,26 @@ object WorkbookSync {
         }
     }
 
-    private fun writeInvestmentValuations(sheet: Sheet, items: List<InvestmentValuationEntity>, holdings: List<InvestmentEntity>) {
+    private suspend fun writeInvestmentValuations(
+        context: Context,
+        sheet: Sheet,
+        items: List<InvestmentValuationEntity>,
+        holdings: List<InvestmentEntity>,
+        defaultCurrency: String
+    ) {
         val names = holdings.associate { it.investmentId to it.name }
+        val currencies = holdings.associate { it.investmentId to it.currency }
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
         items.sortedBy { it.asOnDate }.forEach { item ->
             val key = item.investmentId + "|" + item.asOnDate
             val row = existing[key] ?: sheet.createRow(nextRow(sheet)).also { existing[key] = it }
-            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty()); row.num(3, item.value); row.text(4, item.createdAt); row.text(5, item.currency)
+            val sourceCurrency = if (item.currency == "INR" && currencies[item.investmentId].orEmpty() != "INR") currencies[item.investmentId] ?: item.currency else item.currency
+            val converted = convertAmount(context, item.value, sourceCurrency, defaultCurrency, item.asOnDate)
+            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty())
+            row.num(3, item.value); row.text(4, item.createdAt); row.text(5, sourceCurrency)
+            if (converted != null) row.num(6, converted) else row.text(6, "Rate unavailable")
+            row.text(7, defaultCurrency)
         }
     }
 
