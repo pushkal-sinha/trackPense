@@ -1204,7 +1204,7 @@ private fun RecurringScreen(
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val nextLabel = runCatching { LocalDate.parse(item.nextDueDate).format(DateTimeFormatter.ofPattern("dd MMM yyyy")) }.getOrDefault(item.nextDueDate)
-                        Text("Next: " + nextLabel, modifier = Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Next: " + nextLabel + " · " + item.recurrenceTime, modifier = Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
                         Text(if (item.isActive) "Active" else "Paused", color = if (item.isActive) Green else Muted, style = MaterialTheme.typography.labelMedium)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2103,7 +2103,7 @@ private fun TransactionRow(t: TransactionEntity) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(t.category, fontWeight = FontWeight.SemiBold)
-                Text("${t.transactionDate} · ${t.accountName}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("${t.transactionDate} · ${t.transactionTime.take(5)} · ${t.accountName}", color = Muted, style = MaterialTheme.typography.bodySmall)
                 if (t.notes.isNotBlank()) Text(t.notes, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {
