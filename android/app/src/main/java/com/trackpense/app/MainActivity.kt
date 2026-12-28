@@ -1368,39 +1368,67 @@ private fun HomeScreen(
     var selectedAccountId by remember { mutableStateOf(preferences.getString("home_card_account_id", "") ?: "") }
     var accountMenuExpanded by remember { mutableStateOf(false) }
     var expenseVisible by remember { mutableStateOf(preferences.getBoolean("home_card_value_visible", false)) }
-    val money = moneyFormat()
+    val defaultCurrency = activeDefaultCurrency
+    val money = moneyFormat(defaultCurrency)
     val currentMonthKey = LocalDate.now().toString().take(7)
     val monthTransactions = transactions.filter { it.transactionDate.startsWith(currentMonthKey) }
-    val currentMonthExpenses = monthTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
-    val currentMonthIncome = monthTransactions.filter { it.transactionType == "income" }.sumOf { it.amount }
+    var convertedHomeTransactions by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var homeUnavailable by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var convertedAccountBalances by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var accountBalanceUnavailable by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(transactions, accounts, defaultCurrency) {
+        val convertedTx = mutableMapOf<String, Double>()
+        val unavailableTx = mutableSetOf<String>()
+        transactions.forEach { tx ->
+            val converted = if (tx.currency == defaultCurrency) tx.amount else runCatching {
+                tx.amount * CurrencyRates.fetch(context, tx.transactionDate, tx.currency, defaultCurrency)
+            }.getOrNull()?.takeIf { it.isFinite() }
+            if (converted == null) unavailableTx += tx.transactionId else convertedTx[tx.transactionId] = converted
+        }
+        convertedHomeTransactions = convertedTx
+        homeUnavailable = unavailableTx
+        val balances = mutableMapOf<String, Double>()
+        val unavailableAccounts = mutableSetOf<String>()
+        accounts.forEach { account ->
+            var balance = account.openingBalance
+            transactions.filter { it.accountName == account.accountName || (it.transactionType == "transfer" && transferDestination(it.notes) == account.accountName) }.forEach { tx ->
+                val sign = when {
+                    tx.transactionType == "income" && tx.accountName == account.accountName -> 1.0
+                    tx.transactionType == "expense" || tx.transactionType == "investment" || (tx.transactionType == "transfer" && tx.accountName == account.accountName) -> -1.0
+                    tx.transactionType == "transfer" && transferDestination(tx.notes) == account.accountName -> 1.0
+                    else -> 0.0
+                }
+                if (sign != 0.0) {
+                    val amount = if (tx.currency == account.currency) tx.amount else runCatching {
+                        tx.amount * CurrencyRates.fetch(context, tx.transactionDate, tx.currency, account.currency)
+                    }.getOrNull()?.takeIf { it.isFinite() }
+                    if (amount == null) unavailableAccounts += account.accountId else balance += amount * sign
+                }
+            }
+            balances[account.accountId] = balance
+        }
+        convertedAccountBalances = balances
+        accountBalanceUnavailable = unavailableAccounts
+    }
+    val currentMonthExpenses = if (monthTransactions.any { it.transactionType == "expense" && it.transactionId in homeUnavailable }) null else monthTransactions.filter { it.transactionType == "expense" }.sumOf { convertedHomeTransactions[it.transactionId] ?: 0.0 }
+    val currentMonthIncome = if (monthTransactions.any { it.transactionType == "income" && it.transactionId in homeUnavailable }) null else monthTransactions.filter { it.transactionType == "income" }.sumOf { convertedHomeTransactions[it.transactionId] ?: 0.0 }
     val currentMonthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
     val selectedAccount = accounts.firstOrNull { it.accountId == selectedAccountId }
-    val combinedBalance = accounts.sumOf { account ->
-        account.openingBalance + transactions.sumOf { transaction ->
-            when {
-                transaction.accountName == account.accountName -> when (transaction.transactionType) {
-                    "income" -> transaction.amount
-                    "expense", "investment", "transfer" -> -transaction.amount
-                    else -> 0.0
-                }
-                transaction.transactionType == "transfer" && transferDestination(transaction.notes) == account.accountName -> transaction.amount
-                else -> 0.0
-            }
-        }
-    }
+    val combinedBalance = if (accounts.any { it.accountId in accountBalanceUnavailable }) null else accounts.sumOf { account ->
+        val balance = convertedAccountBalances[account.accountId] ?: 0.0
+        if (account.currency == defaultCurrency) balance else runCatching {
+            balance * CurrencyRates.fetch(context, LocalDate.now().toString(), account.currency, defaultCurrency)
+        }.getOrNull()?.takeIf { it.isFinite() } ?: Double.NaN
+    }.takeIf { it.isFinite() }
     val selectedBalance = selectedAccount?.let { account ->
-        account.openingBalance + transactions.sumOf { transaction ->
-            when {
-                transaction.accountName == account.accountName -> when (transaction.transactionType) {
-                    "income" -> transaction.amount
-                    "expense", "investment", "transfer" -> -transaction.amount
-                    else -> 0.0
-                }
-                transaction.transactionType == "transfer" && transferDestination(transaction.notes) == account.accountName -> transaction.amount
-                else -> 0.0
-            }
+        if (account.accountId in accountBalanceUnavailable) null else {
+            val balance = convertedAccountBalances[account.accountId] ?: 0.0
+            if (account.currency == defaultCurrency) balance else runCatching {
+                balance * CurrencyRates.fetch(context, LocalDate.now().toString(), account.currency, defaultCurrency)
+            }.getOrNull()?.takeIf { it.isFinite() }
         }
     } ?: combinedBalance
+    fun displayAmount(value: Double?): String = value?.let { money.format(it) } ?: "Rate unavailable"
     val cardTitle = when (cardMode) {
         "combined" -> "COMBINED ACCOUNT BALANCE"
         "account" -> "${(selectedAccount?.accountName ?: "Selected account").uppercase()} BALANCE"
@@ -1408,10 +1436,10 @@ private fun HomeScreen(
         else -> "THIS MONTH'S EXPENSES"
     }
     val cardValue = when (cardMode) {
-        "combined" -> money.format(combinedBalance)
-        "account" -> money.format(selectedBalance)
-        "income_expenses" -> money.format(currentMonthIncome) + " / " + money.format(currentMonthExpenses)
-        else -> money.format(currentMonthExpenses)
+        "combined" -> displayAmount(combinedBalance)
+        "account" -> displayAmount(selectedBalance)
+        "income_expenses" -> displayAmount(currentMonthIncome) + " / " + displayAmount(currentMonthExpenses)
+        else -> displayAmount(currentMonthExpenses)
     }
     val cardSubtitle = when (cardMode) {
         "combined" -> "Across all your accounts"
@@ -1504,8 +1532,8 @@ private fun HomeScreen(
                             }
                         }
                         Text(
-                            if (!expenseVisible) "₹ ••••••"
-                            else if (cardMode == "income_expenses") "Income  ${money.format(currentMonthIncome)}\nExpenses  ${money.format(currentMonthExpenses)}"
+                            if (!expenseVisible) "$defaultCurrency ••••••"
+                            else if (cardMode == "income_expenses") "Income  ${displayAmount(currentMonthIncome)}\nExpenses  ${displayAmount(currentMonthExpenses)}"
                             else cardValue,
                             color = Color.White, style = if (cardMode == "income_expenses") MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Bold
