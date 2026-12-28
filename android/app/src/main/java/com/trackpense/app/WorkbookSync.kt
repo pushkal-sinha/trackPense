@@ -96,7 +96,7 @@ object WorkbookSync {
                     .getString("default_currency", "INR") ?: "INR"
                 workbook.use { book ->
                     ensureSheets(book)
-                    prepareStartHereAndDashboard(book)
+                    prepareStartHereAndDashboard(book, defaultCurrency)
                     val profileSheet = book.getSheet("Profile") ?: book.createSheet("Profile")
                     val profileRow = profileSheet.getRow(0) ?: profileSheet.createRow(0)
                     val storedName = profileRow.getCell(1)?.toString()?.trim().orEmpty()
@@ -420,6 +420,22 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (Original)","Notes","Currency"))
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
+                    val txHeader = transactionSheet.getRow(2) ?: transactionSheet.createRow(2)
+                    listOf("Date","Month","Year","Description","Category","Subcategory","Income (Original)","Expense (Original)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency","Converted Income ($defaultCurrency)","Converted Expense ($defaultCurrency)","Reporting Currency").forEachIndexed { index, label -> txHeader.getCell(index)?.setCellValue(label) ?: txHeader.createCell(index).setCellValue(label) }
+                    val transfersHeader = transferSheet.getRow(2) ?: transferSheet.createRow(2)
+                    listOf("Date","From Account","To Account","Amount (Original)","Transfer Fee (Original)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot","Currency").forEachIndexed { index, label -> transfersHeader.getCell(index)?.setCellValue(label) ?: transfersHeader.createCell(index).setCellValue(label) }
+                    val investmentsHeader = book.getSheet("Investments").getRow(2) ?: book.getSheet("Investments").createRow(2)
+                    investmentsHeader.getCell(5)?.setCellValue("Contribution (Original)")
+                    investmentsHeader.getCell(6)?.setCellValue("Redemption (Original)")
+                    investmentsHeader.getCell(8)?.setCellValue("Latest Value (Original)")
+                    investmentsHeader.getCell(15)?.setCellValue("Currency")
+                    val accountsHeader = accountSheet.getRow(2) ?: accountSheet.createRow(2)
+                    accountsHeader.getCell(4)?.setCellValue("Opening Balance (Original)")
+                    accountsHeader.getCell(5)?.setCellValue("Current Balance (Original)")
+                    val assetsHeader = book.getSheet("Assets").getRow(2) ?: book.getSheet("Assets").createRow(2)
+                    assetsHeader.getCell(3)?.setCellValue("Purchase Value (Original)")
+                    assetsHeader.getCell(4)?.setCellValue("Current Value (Original)")
+                    assetsHeader.getCell(11)?.setCellValue("Currency")
                     writeMonthlyTracking(context, book.getSheet("Monthly Tracking"), transactions, defaultCurrency)
                     writeYearlyTracking(context, book.getSheet("Yearly Tracking"), transactions, defaultCurrency)
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Annual Review","Value"))
@@ -598,7 +614,7 @@ object WorkbookSync {
         if (index >= 0) book.removeSheetAt(index)
     }
 
-    private fun prepareStartHereAndDashboard(book: Workbook) {
+    private fun prepareStartHereAndDashboard(book: Workbook, defaultCurrency: String) {
         val start = book.getSheet("Start Here") ?: book.createSheet("Start Here")
         while (start.lastRowNum >= 0) start.removeRow(start.getRow(start.lastRowNum) ?: break)
         start.mergedRegions.toList().forEach { start.removeMergedRegion(start.mergedRegions.indexOf(it)) }
@@ -752,7 +768,7 @@ object WorkbookSync {
         }
         val moneyStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
-            setDataFormat(book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00"))
+            setDataFormat(book.createDataFormat().getFormat("\\\"$defaultCurrency\\\" #,##0.00;[Red]-\\\"$defaultCurrency\\\" #,##0.00"))
         }
         val moneyAlternateStyle = book.createCellStyle().apply {
             cloneStyleFrom(alternateStyle)
