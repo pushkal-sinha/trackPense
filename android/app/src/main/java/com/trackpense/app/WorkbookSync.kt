@@ -853,7 +853,9 @@ object WorkbookSync {
             row.num(5, balances[item.accountId] ?: item.openingBalance)
             row.text(6,item.notes)
             row.text(7,item.accountId); row.text(8,item.updatedAt)
-            row.text(9,hash(listOf(item.accountName,item.institution,item.accountType,item.currency,item.openingBalance.toString(),row.string(5),item.notes)))
+            // Use the same displayed cell values as account import conflict detection.
+            // Raw Double strings differ from DataFormatter output, falsely flagging unchanged rows.
+            row.text(9,hash(listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),row.string(5),row.string(6))))
         }
     }
 
