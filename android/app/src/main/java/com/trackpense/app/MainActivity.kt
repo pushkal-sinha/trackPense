@@ -3262,7 +3262,13 @@ private fun TransactionDialog(
     var selectedInvestmentId by remember(initial?.transactionId, holdings) { mutableStateOf(initial?.investmentId) }
 
     val categories = transactionCategories(type)
-    LaunchedEffect(type) { if (type != initial?.transactionType) { category = categories.first(); customCategory = "" } }
+    LaunchedEffect(type) {
+        if (category !in categories) {
+            category = categories.first()
+            customCategory = ""
+            selectedInvestmentId = null
+        }
+    }
     val selectedHolding = holdings.firstOrNull { it.investmentId == selectedInvestmentId }
     val resolvedCategory = if (type == "investment") category else if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
