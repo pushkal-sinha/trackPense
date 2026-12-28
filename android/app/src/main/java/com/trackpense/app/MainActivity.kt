@@ -1198,9 +1198,9 @@ private fun RecurringTransactionDialog(
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
-                    OutlinedTextField(type.replaceFirstChar { it.uppercase() }, {}, readOnly = true, label = { Text("Transaction type") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(type.replaceFirstChar { it.uppercase() }, {}, readOnly = true, label = { Text("Transaction type") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = typeExpanded,
                             onDismissRequest = { typeExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1215,9 +1215,9 @@ private fun RecurringTransactionDialog(
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
-                        OutlinedTextField(currency, {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
+                        OutlinedTextField(currency, {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
                         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = currencyExpanded,
                             onDismissRequest = { currencyExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1242,9 +1242,9 @@ private fun RecurringTransactionDialog(
                     )
                 }
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
-                    OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = categoryExpanded,
                             onDismissRequest = { categoryExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1256,9 +1256,9 @@ private fun RecurringTransactionDialog(
                     }
                 }
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
-                    OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = accountExpanded,
                             onDismissRequest = { accountExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1271,9 +1271,9 @@ private fun RecurringTransactionDialog(
                 }
                 if (type == "transfer") {
                     ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
-                        OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                        OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = targetExpanded,
                             onDismissRequest = { targetExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2065,9 +2065,9 @@ private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) 
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         OutlinedTextField(value = currency, onValueChange = {}, readOnly = true, label = { Text("Currency") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth())
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())
         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2096,9 +2096,9 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-                OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, leadingIcon = { Icon(categoryIcon(category), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, leadingIcon = { Icon(categoryIcon(category), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())
                 ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2178,9 +2178,9 @@ private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String
         Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("I owe", "Owed to me").forEach { value -> FilterChip(selected = direction == value, onClick = { direction = value }, label = { Text(value) }) } }
             ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
-                OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())
                 ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = typeExpanded,
                             onDismissRequest = { typeExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2262,9 +2262,9 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
   Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
    OutlinedTextField(name,{name=it},label={Text("Asset name")},singleLine=true)
    ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it}) {
-    OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
+    OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())
     ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = expanded,
                             onDismissRequest = {expanded=false},
                             shape = RoundedCornerShape(18.dp),
@@ -2621,10 +2621,10 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                             value = CurrencyRates.supported.firstOrNull { it.code == defaultCurrency }?.let { "${it.code} · ${it.name}" } ?: defaultCurrency,
                             onValueChange = {}, readOnly = true, label = { Text("Default currency") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp)
+                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(14.dp)
                         )
                         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = currencyExpanded,
                             onDismissRequest = { currencyExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2875,9 +2875,9 @@ private fun SetupWizard(
                         Text("Add loans or money owed to you.")
                         OutlinedTextField(debtName, { debtName = it }, label = { Text("Debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         ExposedDropdownMenuBox(expanded = debtTypeExpanded, onExpandedChange = { debtTypeExpanded = it }) {
-                            OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(debtTypeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
+                            OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(debtTypeExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())
                             ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = debtTypeExpanded,
                             onDismissRequest = { debtTypeExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3109,10 +3109,10 @@ private fun TransactionDialog(
                             OutlinedTextField(
                                 value = currency, onValueChange = {}, readOnly = true, label = { Text("Currency") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) },
-                                modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true
+                                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true
                             )
                             ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = currencyExpanded,
                             onDismissRequest = { currencyExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3151,9 +3151,9 @@ private fun TransactionDialog(
                     ExposedDropdownMenuBox(expanded = investmentExpanded, onExpandedChange = { investmentExpanded = it }) {
                         OutlinedTextField(selectedHolding?.name ?: "Choose an investment", {}, readOnly = true,
                             label = { Text("Investment holding") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(investmentExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = investmentExpanded,
                             onDismissRequest = { investmentExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3172,9 +3172,9 @@ private fun TransactionDialog(
                     ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
                         OutlinedTextField(category, {}, readOnly = true, label = { Text("Category") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                         ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = categoryExpanded,
                             onDismissRequest = { categoryExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3190,9 +3190,9 @@ private fun TransactionDialog(
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
                     OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                     ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = accountExpanded,
                             onDismissRequest = { accountExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3214,9 +3214,9 @@ private fun TransactionDialog(
                         Text("External transfers reduce your remaining money but are not counted as expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     } else {
                         ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
-                            OutlinedTextField(target, {}, readOnly = true, label = { Text("To your account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                            OutlinedTextField(target, {}, readOnly = true, label = { Text("To your account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                             ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                             expanded = targetExpanded,
                             onDismissRequest = { targetExpanded = false },
                             shape = RoundedCornerShape(18.dp),
