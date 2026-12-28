@@ -1107,7 +1107,7 @@ private fun RecurringScreen(
                             Text(item.category, fontWeight = FontWeight.SemiBold)
                             Text(item.transactionType.replaceFirstChar { it.uppercase() } + " · " + item.accountName, color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(moneyFormat().format(item.amount), fontWeight = FontWeight.Bold)
+                        Text(item.currency + " " + moneyFormat(item.currency).format(item.amount), fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val nextLabel = runCatching { LocalDate.parse(item.nextDueDate).format(DateTimeFormatter.ofPattern("dd MMM yyyy")) }.getOrDefault(item.nextDueDate)
@@ -1157,6 +1157,8 @@ private fun RecurringTransactionDialog(
 ) {
     var type by remember(initial?.recurringId) { mutableStateOf(initial?.transactionType ?: "expense") }
     var amount by remember(initial?.recurringId) { mutableStateOf(initial?.amount?.toString() ?: "") }
+    var currency by remember(initial?.recurringId) { mutableStateOf(initial?.currency ?: accounts.firstOrNull { it.accountName == (initial?.accountName ?: accounts.firstOrNull()?.accountName) }?.currency ?: "INR") }
+    var currencyExpanded by remember { mutableStateOf(false) }
     var category by remember(initial?.recurringId) { mutableStateOf(initial?.category ?: transactionCategories(initial?.transactionType ?: "expense").first()) }
     var categoryExpanded by remember { mutableStateOf(false) }
     val categories = transactionCategories(type)
@@ -1201,7 +1203,15 @@ private fun RecurringTransactionDialog(
                         }
                     }
                 }
-                OutlinedTextField(amount, { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }, modifier = Modifier.weight(0.9f)) {
+                        OutlinedTextField(currency, {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                        ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
+                            CurrencyRates.supported.forEach { item -> DropdownMenuItem(text = { Text(item.code + " · " + item.name) }, onClick = { currency = item.code; currencyExpanded = false }) }
+                        }
+                    }
+                    OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1.1f), shape = RoundedCornerShape(14.dp))
+                }
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
                     OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
@@ -1211,7 +1221,7 @@ private fun RecurringTransactionDialog(
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
                     OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
-                        accounts.forEach { a -> DropdownMenuItem(text = { Text(a.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { account = a.accountName; accountExpanded = false }) }
+                        accounts.forEach { a -> DropdownMenuItem(text = { Text(a.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { account = a.accountName; currency = a.currency; accountExpanded = false }) }
                     }
                 }
                 if (type == "transfer") {
