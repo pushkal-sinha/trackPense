@@ -410,7 +410,7 @@ object WorkbookSync {
                     writeAccounts(accountSheet, accounts, accountBalances, conflictIds)
                     writeTransactions(context, transactionSheet, transactions, conflictIds, defaultCurrency)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
-                    writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
+                    writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, investmentsMaster, investmentValuationsMaster, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID","Currency"))
                     val portfolioSheet = book.getSheet("Investment Portfolio") ?: book.createSheet("Investment Portfolio")
                     ensureHeader(portfolioSheet, 2, listOf("Investment / Fund","Type","Platform","Purchase Date","Initial Invested (Original)","Current Value (Original)","Currency","TrackPense ID","Updated At","Snapshot","Invested (Default Currency)","Current Value (Default Currency)","Reporting Currency"))
@@ -983,7 +983,7 @@ object WorkbookSync {
 
     private fun reportValue(value: Double?): Any = value ?: "Rate unavailable"
 
-    private fun writeInvestments(sheet: Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+    private fun writeInvestments(sheet: Sheet, items: List<TransactionEntity>, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(11).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
@@ -994,6 +994,30 @@ object WorkbookSync {
             row.text(14,item.investmentId.orEmpty()); row.text(15,item.currency)
             row.text(13,hash(listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
                 row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),row.string(9),row.string(10),row.string(14))))
+        }
+        val latestByHolding = valuations.groupBy { it.investmentId }.mapValues { (_, values) ->
+            values.maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
+        }
+        holdings.forEach { holding ->
+            val rowId = "HOLDING:${holding.investmentId}"
+            val row = byId[rowId] ?: sheet.createRow(nextRow(sheet))
+            val valuation = latestByHolding[holding.investmentId]
+            val valuationCurrency = valuation?.let {
+                if (it.currency == "INR" && holding.currency != "INR") holding.currency else it.currency
+            } ?: holding.currency
+            row.text(0, holding.purchaseDate.ifBlank { holding.createdAt.take(10) })
+            row.text(1, holding.name)
+            row.text(2, "Holding")
+            row.text(3, holding.platform)
+            row.num(5, holding.initialInvestedAmount)
+            row.num(6, 0.0)
+            row.num(8, valuation?.value ?: holding.currentValue)
+            row.text(10, holding.notes)
+            row.text(11, rowId)
+            row.text(12, holding.updatedAt)
+            row.text(13, hash(listOf(row.string(0), row.string(1), row.string(2), row.string(3), row.number(5).toString(), row.number(8).toString(), holding.currency)))
+            row.text(14, holding.investmentId)
+            row.text(15, valuationCurrency)
         }
     }
 
