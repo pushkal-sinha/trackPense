@@ -533,6 +533,21 @@ private fun TrackPenseApp(
                 .getString("default_currency", "INR") ?: "INR"
         )
     }
+    var rateStatus by remember { mutableStateOf("Last updated: ${CurrencyRates.lastUpdated(currencyContext)}") }
+    val onDefaultCurrencyChange: (String) -> Unit = { code ->
+        defaultCurrency = code
+        currencyContext.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE)
+            .edit().putString("default_currency", code).apply()
+        activeDefaultCurrency = code
+    }
+    val onFetchRates: () -> Unit = {
+        scope.launch {
+            rateStatus = "Fetching latest rates…"
+            runCatching { CurrencyRates.refreshLatest(currencyContext, defaultCurrency) }
+                .onSuccess { rateStatus = "Last updated: ${CurrencyRates.lastUpdated(currencyContext)}" }
+                .onFailure { rateStatus = "Could not fetch rates. Check your internet connection." }
+        }
+    }
     var convertedAmounts by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var unavailableCurrencyCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(transactions, defaultCurrency) {
