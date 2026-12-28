@@ -132,6 +132,18 @@ object WorkbookSync {
                     }
                     // Keep deleted IDs as tombstones so old workbook rows cannot resurrect them.
                     val deletedIds = dao.deletedTransactionIds().toSet()
+                    val deletedInvestmentIds = dao.deletedInvestmentIds().toSet()
+                    fun removeDeletedInvestmentRows(sheet: Sheet, idColumn: Int) {
+                        for (index in sheet.lastRowNum downTo 3) {
+                            val row = sheet.getRow(index) ?: continue
+                            if (row.string(idColumn) in deletedInvestmentIds) {
+                                sheet.removeRow(row)
+                                if (index < sheet.lastRowNum) sheet.shiftRows(index + 1, sheet.lastRowNum, -1)
+                            }
+                        }
+                    }
+                    removeDeletedInvestmentRows(book.getSheet("Investment Portfolio"), 7)
+                    removeDeletedInvestmentRows(book.getSheet("Investment Valuations"), 1)
                     fun removeDeletedRows(sheet: Sheet, idColumn: Int) {
                         for (index in sheet.lastRowNum downTo 3) {
                             val row = sheet.getRow(index) ?: continue
