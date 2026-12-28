@@ -527,6 +527,12 @@ private fun TrackPenseApp(
     }
 
     val currencyContext = LocalContext.current
+    var defaultCurrency by remember {
+        mutableStateOf(
+            currencyContext.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE)
+                .getString("default_currency", "INR") ?: "INR"
+        )
+    }
     var convertedAmounts by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var unavailableCurrencyCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(transactions, defaultCurrency) {
