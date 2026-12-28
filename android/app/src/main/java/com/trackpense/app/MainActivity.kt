@@ -523,10 +523,26 @@ private fun TrackPenseApp(
         if (profileName.isBlank() && (workbookStatus.startsWith("Workbook updated") || workbookStatus.startsWith("Choose a folder"))) showSetupWizard = true
     }
 
-    val income = transactions.filter { it.transactionType == "income" }.sumOf { it.amount }
-    val expenses = transactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
-    val investments = transactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
-    val externalTransfers = transactions.filter { it.transactionType == "transfer" && it.notes.contains("· External ·") }.sumOf { it.amount }
+    val currencyContext = LocalContext.current
+    var convertedAmounts by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var unavailableCurrencyCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(transactions, defaultCurrency) {
+        val values = mutableMapOf<String, Double>()
+        var unavailable = 0
+        transactions.forEach { transaction ->
+            val converted = if (transaction.currency == defaultCurrency) transaction.amount else runCatching {
+                transaction.amount * CurrencyRates.fetch(currencyContext, transaction.transactionDate, transaction.currency, defaultCurrency)
+            }.getOrNull()
+            if (converted == null) unavailable++ else values[transaction.transactionId] = converted
+        }
+        convertedAmounts = values
+        unavailableCurrencyCount = unavailable
+    }
+    fun totalFor(type: String) = transactions.filter { it.transactionType == type }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 }
+    val income = totalFor("income")
+    val expenses = totalFor("expense")
+    val investments = totalFor("investment")
+    val externalTransfers = transactions.filter { it.transactionType == "transfer" && it.notes.contains("· External ·") }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 }
     val net = income - expenses - investments - externalTransfers
     val tabletLayout = LocalConfiguration.current.screenWidthDp >= 700
     var isRefreshing by remember { mutableStateOf(false) }
