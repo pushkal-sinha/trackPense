@@ -1108,9 +1108,10 @@ private suspend fun ensureInvestmentHolding(
     val existing = dao.allInvestments()
     val explicitlySelected = preferredInvestmentId?.takeIf { it != CREATE_NEW_INVESTMENT_ID }
         ?.let { id -> existing.firstOrNull { it.investmentId == id } }
-    val holding = explicitlySelected ?: if (preferredInvestmentId == CREATE_NEW_INVESTMENT_ID) null else existing.firstOrNull {
+    val reusable = if (preferredInvestmentId == CREATE_NEW_INVESTMENT_ID) null else explicitlySelected ?: existing.firstOrNull {
         !it.isArchived && it.category.equals(investmentType, ignoreCase = true) && it.currency == currency
-    } ?: InvestmentEntity(
+    }
+    val holding = reusable ?: InvestmentEntity(
         name = holdingName.trim().ifBlank { investmentType },
         category = investmentType,
         purchaseDate = purchaseDate,
@@ -3566,8 +3567,8 @@ private fun TransactionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (!creatingNewHolding || newHoldingName.isNotBlank())) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment") selectedInvestmentId else null, if (type == "investment") (selectedHolding?.name ?: newHoldingName.trim()) else "") },
-                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (!creatingNewHolding || newHoldingName.isNotBlank()), shape = RoundedCornerShape(14.dp)) {
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank())) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment") selectedInvestmentId else null, if (type == "investment") (selectedHolding?.name ?: newHoldingName.trim()) else "") },
+                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank()), shape = RoundedCornerShape(14.dp)) {
                 Text(if (initial == null) "Save transaction" else "Save changes")
             }
         },
