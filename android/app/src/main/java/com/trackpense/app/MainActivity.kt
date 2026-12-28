@@ -1376,6 +1376,8 @@ private fun HomeScreen(
     var homeUnavailable by remember { mutableStateOf<Set<String>>(emptySet()) }
     var convertedAccountBalances by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var accountBalanceUnavailable by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var defaultCurrencyAccountBalances by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var defaultCurrencyBalanceUnavailable by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(transactions, accounts, defaultCurrency) {
         val convertedTx = mutableMapOf<String, Double>()
         val unavailableTx = mutableSetOf<String>()
@@ -1409,24 +1411,28 @@ private fun HomeScreen(
         }
         convertedAccountBalances = balances
         accountBalanceUnavailable = unavailableAccounts
+        val defaultBalances = mutableMapOf<String, Double>()
+        val unavailableDefaultBalances = unavailableAccounts.toMutableSet()
+        accounts.forEach { account ->
+            if (account.accountId !in unavailableAccounts) {
+                val balance = balances[account.accountId] ?: 0.0
+                val converted = if (account.currency == defaultCurrency) balance else runCatching {
+                    balance * CurrencyRates.fetch(context, LocalDate.now().toString(), account.currency, defaultCurrency)
+                }.getOrNull()?.takeIf { it.isFinite() }
+                if (converted == null) unavailableDefaultBalances += account.accountId
+                else defaultBalances[account.accountId] = converted
+            }
+        }
+        defaultCurrencyAccountBalances = defaultBalances
+        defaultCurrencyBalanceUnavailable = unavailableDefaultBalances
     }
     val currentMonthExpenses = if (monthTransactions.any { it.transactionType == "expense" && it.transactionId in homeUnavailable }) null else monthTransactions.filter { it.transactionType == "expense" }.sumOf { convertedHomeTransactions[it.transactionId] ?: 0.0 }
     val currentMonthIncome = if (monthTransactions.any { it.transactionType == "income" && it.transactionId in homeUnavailable }) null else monthTransactions.filter { it.transactionType == "income" }.sumOf { convertedHomeTransactions[it.transactionId] ?: 0.0 }
     val currentMonthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
     val selectedAccount = accounts.firstOrNull { it.accountId == selectedAccountId }
-    val combinedBalance = if (accounts.any { it.accountId in accountBalanceUnavailable }) null else accounts.sumOf { account ->
-        val balance = convertedAccountBalances[account.accountId] ?: 0.0
-        if (account.currency == defaultCurrency) balance else runCatching {
-            balance * CurrencyRates.fetch(context, LocalDate.now().toString(), account.currency, defaultCurrency)
-        }.getOrNull()?.takeIf { it.isFinite() } ?: Double.NaN
-    }.takeIf { it.isFinite() }
+    val combinedBalance = if (accounts.any { it.accountId in defaultCurrencyBalanceUnavailable }) null else accounts.sumOf { defaultCurrencyAccountBalances[it.accountId] ?: 0.0 }
     val selectedBalance = selectedAccount?.let { account ->
-        if (account.accountId in accountBalanceUnavailable) null else {
-            val balance = convertedAccountBalances[account.accountId] ?: 0.0
-            if (account.currency == defaultCurrency) balance else runCatching {
-                balance * CurrencyRates.fetch(context, LocalDate.now().toString(), account.currency, defaultCurrency)
-            }.getOrNull()?.takeIf { it.isFinite() }
-        }
+        if (account.accountId in defaultCurrencyBalanceUnavailable) null else defaultCurrencyAccountBalances[account.accountId]
     } ?: combinedBalance
     fun displayAmount(value: Double?): String = value?.let { money.format(it) } ?: "Rate unavailable"
     val cardTitle = when (cardMode) {
