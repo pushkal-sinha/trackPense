@@ -450,9 +450,14 @@ object WorkbookSync {
                         }
                         // A successful POI write is not enough: reopen the staged package to
                         // catch truncated or structurally invalid XLSX output before replacement.
-                        WorkbookFactory.create(stagedFile).use { validationWorkbook ->
-                            require(validationWorkbook.numberOfSheets > 0) { "The generated workbook contains no sheets." }
-                            require(validationWorkbook.getSheet("Transactions") != null) { "The generated workbook is missing its Transactions sheet." }
+                        // Use the stream-based POI path on Android. POI 3.17's File/ZipFile
+                        // path wraps Android ZipFile entry streams in ThresholdInputStream;
+                        // Android's ZipFile inflater then throws a ClassCastException.
+                        FileInputStream(stagedFile).use { stagedInput ->
+                            WorkbookFactory.create(stagedInput).use { validationWorkbook ->
+                                require(validationWorkbook.numberOfSheets > 0) { "The generated workbook contains no sheets." }
+                                require(validationWorkbook.getSheet("Transactions") != null) { "The generated workbook is missing its Transactions sheet." }
+                            }
                         }
                         if (backupFile != null) {
                             val backupInput = context.contentResolver.openInputStream(file!!.uri)
