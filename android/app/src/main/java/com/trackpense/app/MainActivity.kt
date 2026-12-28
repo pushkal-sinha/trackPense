@@ -759,6 +759,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
+                             AppTab.CURRENCY_RATES -> CurrencyConverterScreen(Modifier)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, appLockEnabled, onAppLockChange, profileName, defaultCurrency, onDefaultCurrencyChange, rateStatus, onFetchRates, onResetAppData = {
                                 resetSetupInProgress = true
                                 onResetAppData {
