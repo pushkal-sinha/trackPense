@@ -3156,7 +3156,13 @@ private fun CombinedDateTimePickerDialog(
     val timeState = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
     var selectedTab by remember { mutableIntStateOf(0) }
     val configuration = LocalConfiguration.current
-    val dialogWidth = (configuration.screenWidthDp - 24).coerceAtLeast(280).coerceAtMost(560).dp
+    val tabletLayout = configuration.screenWidthDp >= 700
+    val wideTabletLayout = configuration.screenWidthDp >= 800
+    val dialogWidth = if (tabletLayout) {
+        (configuration.screenWidthDp - 64).coerceAtLeast(620).coerceAtMost(900).dp
+    } else {
+        (configuration.screenWidthDp - 24).coerceAtLeast(280).coerceAtMost(560).dp
+    }
     val selectedDate = dateState.selectedDateMillis?.let {
         LocalDate.ofEpochDay(it / 86_400_000L)
     } ?: initial.toLocalDate()
@@ -3167,7 +3173,7 @@ private fun CombinedDateTimePickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            modifier = Modifier.width(dialogWidth).heightIn(max = (configuration.screenHeightDp - 48).coerceAtLeast(420).dp),
+            modifier = Modifier.width(dialogWidth).heightIn(max = (configuration.screenHeightDp - if (tabletLayout) 64 else 48).coerceAtLeast(420).dp),
             shape = RoundedCornerShape(28.dp),
             color = cardSurfaceColor(),
             tonalElevation = 8.dp
@@ -3185,7 +3191,7 @@ private fun CombinedDateTimePickerDialog(
                         Icon(Icons.Default.Close, contentDescription = "Close date and time picker", tint = Muted)
                     }
                 }
-                Row(
+                if (!wideTabletLayout) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -3213,7 +3219,32 @@ private fun CombinedDateTimePickerDialog(
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                if (selectedTab == 0) {
+                if (wideTabletLayout) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(Modifier.weight(1.35f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("DATE", style = MaterialTheme.typography.labelMedium, color = Muted, fontWeight = FontWeight.Bold)
+                            DatePicker(
+                                state = dateState,
+                                showModeToggle = false,
+                                title = null,
+                                headline = null,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("TIME", style = MaterialTheme.typography.labelMedium, color = Muted, fontWeight = FontWeight.Bold)
+                            TimePicker(
+                                state = timeState,
+                                modifier = Modifier.fillMaxWidth(),
+                                layoutType = TimePickerLayoutType.Vertical
+                            )
+                        }
+                    }
+                } else if (selectedTab == 0) {
                     DatePicker(
                         state = dateState,
                         showModeToggle = false,
