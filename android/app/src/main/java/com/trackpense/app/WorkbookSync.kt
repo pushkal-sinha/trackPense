@@ -305,6 +305,9 @@ object WorkbookSync {
                         val row = investmentSheet.getRow(rowIndex) ?: continue
                         val date = row.date(0)
                         val name = row.string(1)
+                        // Holding rows are portfolio snapshots, not contribution transactions.
+                        // Their initial invested amount is shown in column F for reporting only.
+                        if (row.string(2).equals("Holding", true) || row.string(11).startsWith("HOLDING:")) continue
                         val contribution = row.number(5)
                         val redemption = row.number(6)
                         if (date.isBlank() || (contribution <= 0.0 && redemption <= 0.0)) continue
@@ -425,9 +428,6 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (Original)","Currency","Notes","Current Value ($defaultCurrency)","Reporting Currency"))
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
-                    val netWorthHeader = book.getSheet("Net Worth").getRow(2) ?: book.getSheet("Net Worth").createRow(2)
-                    netWorthHeader.getCell(2)?.setCellValue("Current Value ($defaultCurrency)") ?: netWorthHeader.createCell(2).setCellValue("Current Value ($defaultCurrency)")
-                    netWorthHeader.getCell(4)?.setCellValue("Currency") ?: netWorthHeader.createCell(4).setCellValue("Currency")
                     val categoryHeader = book.getSheet("Category Analysis").getRow(2) ?: book.getSheet("Category Analysis").createRow(2)
                     listOf("Category","Annual Spend ($defaultCurrency)","Share of Expenses","Monthly Average ($defaultCurrency)","Notes / Budget ($defaultCurrency)").forEachIndexed { index, label -> categoryHeader.getCell(index)?.setCellValue(label) ?: categoryHeader.createCell(index).setCellValue(label) }
                     val txHeader = transactionSheet.getRow(2) ?: transactionSheet.createRow(2)
