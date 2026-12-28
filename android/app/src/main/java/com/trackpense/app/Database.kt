@@ -148,6 +148,7 @@ data class RecurringTransactionEntity(
     val nextDueDate: String,
     val recurrenceDay: Int,
     val investmentId: String? = null,
+    val investmentName: String = "",
     val isActive: Boolean = true,
     val createdAt: String,
     val updatedAt: String
@@ -359,6 +360,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
         private val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE recurring_transactions ADD COLUMN investmentId TEXT")
+                database.execSQL("ALTER TABLE recurring_transactions ADD COLUMN investmentName TEXT NOT NULL DEFAULT ''")
             }
         }
         @Volatile
