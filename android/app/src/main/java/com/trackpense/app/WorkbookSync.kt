@@ -1,25 +1,39 @@
 package com.trackpense.app
 
+import LocalDateTime
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.apache.poi.ss.usermodel.Cell
-import org.apache.poi.ss.usermodel.CellType
-import org.apache.poi.ss.usermodel.DataFormatter
-import org.apache.poi.ss.usermodel.DateUtil
-import org.apache.poi.ss.usermodel.Row
-import org.apache.poi.ss.usermodel.Workbook
-import org.apache.poi.ss.usermodel.WorkbookFactory
-import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
-import java.time.LocalDateTime
-import java.util.UUID
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.apache.poi.ss.usermodel.BorderStyle
+import org.apache.poi.ss.usermodel.Cell
+import org.apache.poi.ss.usermodel.CellStyle
+import org.apache.poi.ss.usermodel.CellType
+import org.apache.poi.ss.usermodel.DataFormatter
+import org.apache.poi.ss.usermodel.DateUtil
+import org.apache.poi.ss.usermodel.FillPatternType
+import org.apache.poi.ss.usermodel.HorizontalAlignment
+import org.apache.poi.ss.usermodel.IndexedColors
+import org.apache.poi.ss.usermodel.Row
+import org.apache.poi.ss.usermodel.Sheet
+import org.apache.poi.ss.usermodel.VerticalAlignment
+import org.apache.poi.ss.usermodel.Workbook
+import org.apache.poi.ss.usermodel.WorkbookFactory
+import org.apache.poi.ss.util.CellRangeAddress
+import org.apache.poi.xssf.usermodel.XSSFWorkbook
+
+
 
 data class WorkbookSyncResult(
     val importedTransactions: Int,
@@ -116,7 +130,7 @@ object WorkbookSync {
                     }
                     // Keep deleted IDs as tombstones so old workbook rows cannot resurrect them.
                     val deletedIds = dao.deletedTransactionIds().toSet()
-                    fun removeDeletedRows(sheet: org.apache.poi.ss.usermodel.Sheet, idColumn: Int) {
+                    fun removeDeletedRows(sheet: Sheet, idColumn: Int) {
                         for (index in sheet.lastRowNum downTo 3) {
                             val row = sheet.getRow(index) ?: continue
                             if (row.string(idColumn) in deletedIds) {
@@ -567,43 +581,43 @@ object WorkbookSync {
         val start = book.getSheet("Start Here") ?: book.createSheet("Start Here")
         while (start.lastRowNum >= 0) start.removeRow(start.getRow(start.lastRowNum) ?: break)
         start.mergedRegions.toList().forEach { start.removeMergedRegion(start.mergedRegions.indexOf(it)) }
-        val dark = org.apache.poi.ss.usermodel.IndexedColors.DARK_GREEN.index
-        val cream = org.apache.poi.ss.usermodel.IndexedColors.LIGHT_YELLOW.index
-        val white = org.apache.poi.ss.usermodel.IndexedColors.WHITE.index
-        val green = org.apache.poi.ss.usermodel.IndexedColors.DARK_TEAL.index
+        val dark = IndexedColors.DARK_GREEN.index
+        val cream = IndexedColors.LIGHT_YELLOW.index
+        val white = IndexedColors.WHITE.index
+        val green = IndexedColors.DARK_TEAL.index
         val titleStyle = book.createCellStyle().apply {
-            setFillForegroundColor(dark); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
-            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFillForegroundColor(dark); setFillPattern(FillPatternType.SOLID_FOREGROUND)
+            setVerticalAlignment(VerticalAlignment.CENTER)
             setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(18); setColor(white); fontName = "Aptos Display" })
         }
         val subtitleStyle = book.createCellStyle().apply {
-            setWrapText(true); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
-            setFont(book.createFont().apply { setFontHeightInPoints(10); setColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_80_PERCENT.index) })
+            setWrapText(true); setVerticalAlignment(VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setFontHeightInPoints(10); setColor(IndexedColors.GREY_80_PERCENT.index) })
         }
         val sectionStyle = book.createCellStyle().apply {
-            setFillForegroundColor(cream); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setFillForegroundColor(cream); setFillPattern(FillPatternType.SOLID_FOREGROUND)
             setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(13); setColor(dark) })
         }
         val stepStyle = book.createCellStyle().apply {
             setFont(book.createFont().apply { setBold(true); setColor(green) })
-            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setVerticalAlignment(VerticalAlignment.CENTER)
         }
         val bodyStyle = book.createCellStyle().apply {
-            setWrapText(true); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setWrapText(true); setVerticalAlignment(VerticalAlignment.CENTER)
             setFont(book.createFont().apply { setFontHeightInPoints(10) })
-            setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.HAIR)
+            setBorderBottom(BorderStyle.HAIR)
         }
-        fun put(rowIndex: Int, col: Int, value: String, style: org.apache.poi.ss.usermodel.CellStyle) {
+        fun put(rowIndex: Int, col: Int, value: String, style: CellStyle) {
             val row = start.getRow(rowIndex) ?: start.createRow(rowIndex)
             row.createCell(col).apply { setCellValue(value); cellStyle = style }
         }
         start.setColumnWidth(0, 28 * 256); start.setColumnWidth(1, 30 * 256)
         for (c in 2..5) start.setColumnWidth(c, 20 * 256)
         put(0,0,"TRACKPENSE | PERSONAL FINANCE WORKBOOK",titleStyle)
-        start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(0,0,0,5)); start.getRow(0).heightInPoints = 32f
+        start.addMergedRegion(CellRangeAddress(0,0,0,5)); start.getRow(0).heightInPoints = 32f
         put(1,0,"One workbook for monthly control, annual review, investments, transfers and net worth. Keep this file in your own Google Drive.",subtitleStyle)
-        start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(1,1,0,5)); start.getRow(1).heightInPoints = 30f
-        put(3,0,"HOW TO USE THIS WORKBOOK",sectionStyle); start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(3,3,0,5))
+        start.addMergedRegion(CellRangeAddress(1,1,0,5)); start.getRow(1).heightInPoints = 30f
+        put(3,0,"HOW TO USE THIS WORKBOOK",sectionStyle); start.addMergedRegion(CellRangeAddress(3,3,0,5))
         val steps = listOf(
             "1. Set your year" to "Enter the reporting year on Dashboard. Monthly and yearly reports use this year.",
             "2. Add accounts" to "In Accounts, enter each bank, wallet, cash or credit-card account and its opening balance.",
@@ -616,10 +630,10 @@ object WorkbookSync {
         steps.forEachIndexed { i, pair ->
             val r = 4 + i
             put(r,0,pair.first,stepStyle); put(r,1,pair.second,bodyStyle)
-            start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r,r,1,5))
+            start.addMergedRegion(CellRangeAddress(r,r,1,5))
             start.getRow(r).heightInPoints = 30f
         }
-        put(13,0,"IMPORTANT NOTES",sectionStyle); start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(13,13,0,5))
+        put(13,0,"IMPORTANT NOTES",sectionStyle); start.addMergedRegion(CellRangeAddress(13,13,0,5))
         val notes = listOf(
             "• Transfers between your own accounts belong only in Transfers. They are not income or expenses.",
             "• Enter expenses and income as positive numbers in their respective columns.",
@@ -628,37 +642,37 @@ object WorkbookSync {
         )
         notes.forEachIndexed { i, note ->
             val r = 14 + i
-            put(r,0,note,bodyStyle); start.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r,r,0,5))
+            put(r,0,note,bodyStyle); start.addMergedRegion(CellRangeAddress(r,r,0,5))
             start.getRow(r).heightInPoints = 25f
         }
         start.setDefaultRowHeightInPoints(22f)
 
         val dash = book.getSheet("Dashboard") ?: book.createSheet("Dashboard")
         val oldYear = dash.getRow(3)?.getCell(1)?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() }
-            ?: java.time.LocalDate.now().year
+            ?: LocalDate.now().year
         while (dash.lastRowNum >= 0) dash.removeRow(dash.getRow(dash.lastRowNum) ?: break)
         dash.mergedRegions.toList().forEach { dash.removeMergedRegion(dash.mergedRegions.indexOf(it)) }
         for ((col,width) in listOf(28,18,28,18,30,18,22,16).withIndex()) dash.setColumnWidth(col,width*256)
-        fun cell(r:Int,c:Int,value:String,style:org.apache.poi.ss.usermodel.CellStyle?=null) {
+        fun cell(r:Int,c:Int,value:String,style:CellStyle?=null) {
             val x=(dash.getRow(r)?:dash.createRow(r)).createCell(c); x.setCellValue(value); if(style!=null)x.cellStyle=style
         }
         val dashTitle = book.createCellStyle().apply {
             cloneStyleFrom(titleStyle); setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(18); setColor(white); fontName="Aptos Display" })
         }
         val dashSubtitle = book.createCellStyle().apply { cloneStyleFrom(subtitleStyle) }
-        cell(0,0,"TRACKPENSE | DASHBOARD",dashTitle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(0,0,0,7)); dash.getRow(0).heightInPoints=32f
-        cell(1,0,"Your financial snapshot. Enter the year to review in B4.",dashSubtitle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(1,1,0,7)); dash.getRow(1).heightInPoints=24f
+        cell(0,0,"TRACKPENSE | DASHBOARD",dashTitle); dash.addMergedRegion(CellRangeAddress(0,0,0,7)); dash.getRow(0).heightInPoints=32f
+        cell(1,0,"Your financial snapshot. Enter the year to review in B4.",dashSubtitle); dash.addMergedRegion(CellRangeAddress(1,1,0,7)); dash.getRow(1).heightInPoints=24f
         cell(3,0,"Reporting year")
-        val yearStyle=book.createCellStyle().apply { setFillForegroundColor(cream); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND); setFont(book.createFont().apply { setBold(true); setColor(dark) }) }
+        val yearStyle=book.createCellStyle().apply { setFillForegroundColor(cream); setFillPattern(FillPatternType.SOLID_FOREGROUND); setFont(book.createFont().apply { setBold(true); setColor(dark) }) }
         cell(3,1,oldYear.toString(),yearStyle)
         val labelStyle=book.createCellStyle().apply {
-            setFillForegroundColor(green); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
-            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFillForegroundColor(green); setFillPattern(FillPatternType.SOLID_FOREGROUND)
+            setAlignment(HorizontalAlignment.CENTER); setVerticalAlignment(VerticalAlignment.CENTER)
             setFont(book.createFont().apply { setBold(true); setColor(white); setFontHeightInPoints(10) })
         }
         val valueStyle=book.createCellStyle().apply {
-            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.LIGHT_TURQUOISE.index); setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
-            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER); setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFillForegroundColor(IndexedColors.LIGHT_TURQUOISE.index); setFillPattern(FillPatternType.SOLID_FOREGROUND)
+            setAlignment(HorizontalAlignment.CENTER); setVerticalAlignment(VerticalAlignment.CENTER)
             setFont(book.createFont().apply { setBold(true); setColor(dark); setFontHeightInPoints(16) })
             setDataFormat(book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00"))
         }
@@ -668,12 +682,12 @@ object WorkbookSync {
             Triple(9,0,"INVESTMENT CONTRIBUTIONS"),Triple(9,2,"CURRENT INVESTMENT VALUE"),Triple(9,4,"NET WORTH (TRACKED)")
         )
         cards.forEach { (r,c,label) ->
-            cell(r,c,label,labelStyle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r,r,c,c+1))
+            cell(r,c,label,labelStyle); dash.addMergedRegion(CellRangeAddress(r,r,c,c+1))
             cell(r+1,c,"0",if(label=="SAVINGS RATE") percentStyle else valueStyle)
-            dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(r+1,r+1,c,c+1))
+            dash.addMergedRegion(CellRangeAddress(r+1,r+1,c,c+1))
             dash.getRow(r).heightInPoints=25f; dash.getRow(r+1).heightInPoints=34f
         }
-        cell(13,0,"QUICK CHECK",sectionStyle); dash.addMergedRegion(org.apache.poi.ss.util.CellRangeAddress(13,13,0,7))
+        cell(13,0,"QUICK CHECK",sectionStyle); dash.addMergedRegion(CellRangeAddress(13,13,0,7))
         listOf("Transactions count","Transfers count","Accounts listed","Uncategorised expenses").forEachIndexed { i,label ->
             cell(14+i,0,label); cell(14+i,1,"0")
         }
@@ -682,36 +696,36 @@ object WorkbookSync {
 
     private fun applyWorkbookStyling(book: Workbook) {
         val titleStyle = book.createCellStyle().apply {
-            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.DARK_BLUE.index)
-            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
-            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.LEFT)
-            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
-            setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(16); setColor(org.apache.poi.ss.usermodel.IndexedColors.WHITE.index) })
+            setFillForegroundColor(IndexedColors.DARK_BLUE.index)
+            setFillPattern(FillPatternType.SOLID_FOREGROUND)
+            setAlignment(HorizontalAlignment.LEFT)
+            setVerticalAlignment(VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setBold(true); setFontHeightInPoints(16); setColor(IndexedColors.WHITE.index) })
         }
         val subtitleStyle = book.createCellStyle().apply {
-            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.LIGHT_CORNFLOWER_BLUE.index)
-            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
-            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
-            setFont(book.createFont().apply { setItalic(true); setFontHeightInPoints(10); setColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_80_PERCENT.index) })
+            setFillForegroundColor(IndexedColors.LIGHT_CORNFLOWER_BLUE.index)
+            setFillPattern(FillPatternType.SOLID_FOREGROUND)
+            setVerticalAlignment(VerticalAlignment.CENTER)
+            setFont(book.createFont().apply { setItalic(true); setFontHeightInPoints(10); setColor(IndexedColors.GREY_80_PERCENT.index) })
         }
         val headerStyle = book.createCellStyle().apply {
-            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.TEAL.index)
-            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
-            setAlignment(org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER)
-            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
+            setFillForegroundColor(IndexedColors.TEAL.index)
+            setFillPattern(FillPatternType.SOLID_FOREGROUND)
+            setAlignment(HorizontalAlignment.CENTER)
+            setVerticalAlignment(VerticalAlignment.CENTER)
             setWrapText(true)
-            setFont(book.createFont().apply { setBold(true); setColor(org.apache.poi.ss.usermodel.IndexedColors.WHITE.index); setFontHeightInPoints(10) })
-            setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.MEDIUM)
+            setFont(book.createFont().apply { setBold(true); setColor(IndexedColors.WHITE.index); setFontHeightInPoints(10) })
+            setBorderBottom(BorderStyle.MEDIUM)
         }
         val bodyStyle = book.createCellStyle().apply {
-            setVerticalAlignment(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER)
-            setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.HAIR)
+            setVerticalAlignment(VerticalAlignment.CENTER)
+            setBorderBottom(BorderStyle.HAIR)
             setFont(book.createFont().apply { setFontHeightInPoints(10) })
         }
         val alternateStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
-            setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.PALE_BLUE.index)
-            setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND)
+            setFillForegroundColor(IndexedColors.PALE_BLUE.index)
+            setFillPattern(FillPatternType.SOLID_FOREGROUND)
         }
         val moneyStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
@@ -768,7 +782,7 @@ object WorkbookSync {
                 row.heightInPoints = 21f
             }
             if (sheet.lastRowNum >= 2 && lastColumn >= 0) {
-                runCatching { sheet.setAutoFilter(org.apache.poi.ss.util.CellRangeAddress(2, maxOf(2, sheet.lastRowNum), 0, lastColumn)) }
+                runCatching { sheet.setAutoFilter(CellRangeAddress(2, maxOf(2, sheet.lastRowNum), 0, lastColumn)) }
             }
             sheet.createFreezePane(0, 3)
             for (column in 0..lastColumn) {
@@ -779,7 +793,7 @@ object WorkbookSync {
         }
     }
 
-    private fun ensureHeader(sheet: org.apache.poi.ss.usermodel.Sheet, rowIndex: Int, headers: List<String>) {
+    private fun ensureHeader(sheet: Sheet, rowIndex: Int, headers: List<String>) {
         val row = sheet.getRow(rowIndex) ?: sheet.createRow(rowIndex)
         headers.forEachIndexed { index, value ->
             if (row.getCell(index) == null || row.getCell(index).toString().isBlank()) row.createCell(index).setCellValue(value)
@@ -810,7 +824,7 @@ object WorkbookSync {
     }
 
     private fun writeAccounts(
-        sheet: org.apache.poi.ss.usermodel.Sheet,
+        sheet: Sheet,
         items: List<AccountEntity>,
         balances: Map<String, Double>,
         conflicts: Set<String>
@@ -830,7 +844,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeTransactions(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+    private fun writeTransactions(sheet: Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(14).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
@@ -848,7 +862,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeInvestments(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+    private fun writeInvestments(sheet: Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(11).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
@@ -862,7 +876,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeTransfers(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
+    private fun writeTransfers(sheet: Sheet, items: List<TransactionEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(7).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
@@ -874,21 +888,21 @@ object WorkbookSync {
         }
     }
 
-    private fun writeMonthlyTracking(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+    private fun writeMonthlyTracking(sheet: Sheet, items: List<TransactionEntity>) {
         val rows = items.filter { it.transactionType != "transfer" }
             .groupBy { it.transactionDate.take(7) }.toSortedMap().map { (month, entries) ->
                 val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
                 val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
                 val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
                 val label = runCatching {
-                    java.time.YearMonth.parse(month).format(java.time.format.DateTimeFormatter.ofPattern("MMMM-yy", java.util.Locale.ENGLISH)).uppercase(java.util.Locale.ENGLISH)
+                    YearMonth.parse(month).format(DateTimeFormatter.ofPattern("MMMM-yy", Locale.ENGLISH)).uppercase(Locale.ENGLISH)
                 }.getOrDefault(month)
                 listOf(label, income, expenses, investments, income - expenses - investments)
             }
         writeTableRows(sheet, rows)
     }
 
-    private fun writeYearlyTracking(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+    private fun writeYearlyTracking(sheet: Sheet, items: List<TransactionEntity>) {
         val rows = items.filter { it.transactionType != "transfer" }
             .groupBy { it.transactionDate.take(4) }.toSortedMap().map { (year, entries) ->
                 val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
@@ -899,9 +913,9 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private fun writeYearlyReport(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+    private fun writeYearlyReport(sheet: Sheet, items: List<TransactionEntity>) {
         val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)
-            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: java.time.LocalDate.now().year
+            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: LocalDate.now().year
         val yearItems = items.filter { it.transactionDate.take(4).toIntOrNull() == selectedYear }
         val income = yearItems.filter { it.transactionType == "income" }.sumOf { it.amount }
         val expenses = yearItems.filter { it.transactionType == "expense" }.sumOf { it.amount }
@@ -926,9 +940,9 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private fun writeCategoryAnalysis(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<TransactionEntity>) {
+    private fun writeCategoryAnalysis(sheet: Sheet, items: List<TransactionEntity>) {
         val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)
-            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: java.time.LocalDate.now().year
+            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: LocalDate.now().year
         val yearExpenses = items.filter {
             it.transactionType == "expense" && it.transactionDate.take(4).toIntOrNull() == selectedYear
         }
@@ -949,7 +963,7 @@ object WorkbookSync {
     }
 
     private fun writeNetWorth(
-        sheet: org.apache.poi.ss.usermodel.Sheet,
+        sheet: Sheet,
         accounts: List<AccountEntity>,
         accountBalances: Map<String, Double>,
         assets: List<AssetEntity>,
@@ -964,7 +978,7 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private fun writeRecurring(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<RecurringTransactionEntity>) {
+    private fun writeRecurring(sheet: Sheet, items: List<RecurringTransactionEntity>) {
         val rows = items.map { item ->
             listOf(
                 item.notes.ifBlank { item.category }, item.category, item.amount,
@@ -976,7 +990,7 @@ object WorkbookSync {
     }
 
     private fun writeDashboard(
-        sheet: org.apache.poi.ss.usermodel.Sheet,
+        sheet: Sheet,
         transactions: List<TransactionEntity>,
         accounts: List<AccountEntity>,
         accountBalances: Map<String, Double>,
@@ -1006,7 +1020,7 @@ object WorkbookSync {
         checks.forEachIndexed { i,v -> setNumber(14+i,1,v) }
     }
 
-    private fun writeTableRows(sheet: org.apache.poi.ss.usermodel.Sheet, rows: List<List<Any>>) {
+    private fun writeTableRows(sheet: Sheet, rows: List<List<Any>>) {
         val oldLast = sheet.lastRowNum
         rows.forEachIndexed { offset, values ->
             val rowIndex = 3 + offset
@@ -1025,7 +1039,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeDebts(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<DebtEntity>) {
+    private fun writeDebts(sheet: Sheet, items: List<DebtEntity>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row -> row.string(9).takeIf { it.isNotBlank() }?.let { byId[it] = row } }
         items.forEach { item ->
@@ -1039,7 +1053,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeInvestmentValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<InvestmentValuationEntity>, holdings: List<InvestmentEntity>) {
+    private fun writeInvestmentValuations(sheet: Sheet, items: List<InvestmentValuationEntity>, holdings: List<InvestmentEntity>) {
         val names = holdings.associate { it.investmentId to it.name }
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
@@ -1050,7 +1064,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeDebtValuations(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<DebtValuationEntity>, debts: List<DebtEntity>) {
+    private fun writeDebtValuations(sheet: Sheet, items: List<DebtValuationEntity>, debts: List<DebtEntity>) {
         val details = debts.associateBy { it.debtId }
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { existing[it.string(1) + "|" + it.string(0)] = it }
@@ -1061,7 +1075,7 @@ object WorkbookSync {
         }
     }
 
-    private fun writeAssets(sheet: org.apache.poi.ss.usermodel.Sheet, items: List<AssetEntity>, conflicts: Set<String>) {
+    private fun writeAssets(sheet: Sheet, items: List<AssetEntity>, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(8).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.assetId in conflicts }.forEach { item ->
@@ -1084,7 +1098,7 @@ object WorkbookSync {
         return if (row.string(19).isBlank()) legacyValues else legacyValues + row.number(19).toString()
     }
 
-    private fun nextRow(sheet: org.apache.poi.ss.usermodel.Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
+    private fun nextRow(sheet: Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
     private fun Row.string(index: Int): String = getCell(index)?.let { formatter.formatCellValue(it).trim() }.orEmpty()
     private fun Row.date(index: Int): String {
         val cell = getCell(index) ?: return ""
