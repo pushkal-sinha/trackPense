@@ -1266,6 +1266,7 @@ private fun RecurringTransactionDialog(
                         recurringId = old?.recurringId ?: UUID.randomUUID().toString(),
                         transactionType = type,
                         amount = amount.toDouble(),
+                        currency = currency,
                         accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: "default",
                         accountName = account,
                         targetAccount = if (type == "transfer") target else "",
