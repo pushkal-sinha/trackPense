@@ -2098,13 +2098,13 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 private fun formatCurrencyAmount(amount: Double, currencyCode: String): String {
     val currency = runCatching { Currency.getInstance(currencyCode) }.getOrNull()
     val formatted = runCatching { NumberFormat.getCurrencyInstance().apply { if (currency != null) this.currency = currency }.format(amount) }.getOrDefault("$currencyCode ${"%.2f".format(amount)}")
     return formatted
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
