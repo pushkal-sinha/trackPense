@@ -1199,7 +1199,14 @@ private fun RecurringTransactionDialog(
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
                     OutlinedTextField(type.replaceFirstChar { it.uppercase() }, {}, readOnly = true, label = { Text("Transaction type") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-                    ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
+                    ExposedDropdownMenu(
+                            expanded = typeExpanded,
+                            onDismissRequest = { typeExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                         listOf("expense", "income", "investment", "transfer").forEach { value ->
                             DropdownMenuItem(text = { Text(value.replaceFirstChar { it.uppercase() }) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { type = value; typeExpanded = false })
                         }
@@ -1208,7 +1215,14 @@ private fun RecurringTransactionDialog(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
                         OutlinedTextField(currency, {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
-                        ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
+                        ExposedDropdownMenu(
+                            expanded = currencyExpanded,
+                            onDismissRequest = { currencyExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                             CurrencyRates.supported.forEach { item -> DropdownMenuItem(text = { Text(item.code + " · " + item.name) }, onClick = { currency = item.code; currencyExpanded = false }) }
                         }
                     }
@@ -1227,20 +1241,41 @@ private fun RecurringTransactionDialog(
                 }
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
                     OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-                    ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                    ExposedDropdownMenu(
+                            expanded = categoryExpanded,
+                            onDismissRequest = { categoryExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                         categories.forEach { value -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(value), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(value) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { category = value; categoryExpanded = false }) }
                     }
                 }
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
                     OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-                    ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
+                    ExposedDropdownMenu(
+                            expanded = accountExpanded,
+                            onDismissRequest = { accountExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                         accounts.forEach { a -> DropdownMenuItem(text = { Text(a.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { account = a.accountName; currency = a.currency; accountExpanded = false }) }
                     }
                 }
                 if (type == "transfer") {
                     ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
                         OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-                        ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
+                        ExposedDropdownMenu(
+                            expanded = targetExpanded,
+                            onDismissRequest = { targetExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                             accounts.filter { it.accountName != account }.forEach { a -> DropdownMenuItem(text = { Text(a.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { target = a.accountName; targetExpanded = false }) }
                         }
                     }
@@ -2026,7 +2061,14 @@ private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) 
         OutlinedTextField(value = currency, onValueChange = {}, readOnly = true, label = { Text("Currency") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier.menuAnchor().fillMaxWidth())
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
             CurrencyRates.supported.forEach { code ->
                 DropdownMenuItem(text = { Text("${code.code} - ${code.name}") }, onClick = { onCurrencyChange(code.code); expanded = false })
             }
@@ -2049,7 +2091,14 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
             OutlinedTextField(name, { name = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                 OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, leadingIcon = { Icon(categoryIcon(category), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { investmentTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { category = item; expanded = false }) } }
+                ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) { investmentTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { category = item; expanded = false }) } }
             }
             CurrencyField(currency, { currency = it })
             OutlinedTextField(initial, { initial = it }, label = { Text("Already invested ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -2123,7 +2172,14 @@ private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { listOf("I owe", "Owed to me").forEach { value -> FilterChip(selected = direction == value, onClick = { direction = value }, label = { Text(value) }) } }
             ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
                 OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
+                ExposedDropdownMenu(
+                            expanded = typeExpanded,
+                            onDismissRequest = { typeExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                     debtTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { debtType = item; typeExpanded = false }) }
                 }
             }
@@ -2199,7 +2255,14 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
    OutlinedTextField(name,{name=it},label={Text("Asset name")},singleLine=true)
    ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it}) {
     OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
-    ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { choices.forEach { c -> DropdownMenuItem(text={Text(c)},colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick={category=c;expanded=false}) } }
+    ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = {expanded=false},
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) { choices.forEach { c -> DropdownMenuItem(text={Text(c)},colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick={category=c;expanded=false}) } }
    }
    if(category=="Other / Custom") OutlinedTextField(custom,{custom=it},label={Text("Custom category")},singleLine=true)
    OutlinedTextField(purchaseDate,{purchaseDate=it},label={Text("Purchase date (YYYY-MM-DD)")},singleLine=true)
@@ -2551,7 +2614,14 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp)
                         )
-                        ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
+                        ExposedDropdownMenu(
+                            expanded = currencyExpanded,
+                            onDismissRequest = { currencyExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                             CurrencyRates.supported.forEach { item ->
                                 DropdownMenuItem(text = { Text("${item.code} · ${item.name}") }, onClick = { onDefaultCurrencyChange(item.code); currencyExpanded = false })
                             }
@@ -2796,7 +2866,14 @@ private fun SetupWizard(
                         OutlinedTextField(debtName, { debtName = it }, label = { Text("Debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         ExposedDropdownMenuBox(expanded = debtTypeExpanded, onExpandedChange = { debtTypeExpanded = it }) {
                             OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(debtTypeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
-                            ExposedDropdownMenu(expanded = debtTypeExpanded, onDismissRequest = { debtTypeExpanded = false }) {
+                            ExposedDropdownMenu(
+                            expanded = debtTypeExpanded,
+                            onDismissRequest = { debtTypeExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                                 listOf("Home Loan", "Auto Loan", "Vehicle Loan", "Personal Loan", "Education Loan", "Business Loan", "Credit Card", "Money Lent", "Other").forEach { item -> DropdownMenuItem(text = { Text(item, color = MaterialTheme.colorScheme.onSurface) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { debtType = item; debtTypeExpanded = false }) }
                             }
                         }
@@ -3023,7 +3100,14 @@ private fun TransactionDialog(
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) },
                                 modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true
                             )
-                            ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
+                            ExposedDropdownMenu(
+                            expanded = currencyExpanded,
+                            onDismissRequest = { currencyExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                                 CurrencyRates.supported.forEach { item ->
                                     DropdownMenuItem(text = { Text("${item.code} · ${item.name}") }, onClick = { currency = item.code; currencyExpanded = false })
                                 }
@@ -3056,7 +3140,14 @@ private fun TransactionDialog(
                         OutlinedTextField(selectedHolding?.name ?: "Choose an investment", {}, readOnly = true,
                             label = { Text("Investment holding") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(investmentExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
-                        ExposedDropdownMenu(expanded = investmentExpanded, onDismissRequest = { investmentExpanded = false }) {
+                        ExposedDropdownMenu(
+                            expanded = investmentExpanded,
+                            onDismissRequest = { investmentExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                             holdings.forEach { h -> DropdownMenuItem(
                                 text = { Column { Text(h.name); Text(h.category, color = Muted, style = MaterialTheme.typography.bodySmall) } },
                                 colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { selectedInvestmentId = h.investmentId; investmentExpanded = false }
@@ -3069,7 +3160,14 @@ private fun TransactionDialog(
                         OutlinedTextField(category, {}, readOnly = true, label = { Text("Category") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
-                        ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                        ExposedDropdownMenu(
+                            expanded = categoryExpanded,
+                            onDismissRequest = { categoryExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                             categories.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { category = item; categoryExpanded = false }) }
                         }
                     }
@@ -3079,7 +3177,14 @@ private fun TransactionDialog(
                     OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
-                    ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
+                    ExposedDropdownMenu(
+                            expanded = accountExpanded,
+                            onDismissRequest = { accountExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                         accounts.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { account = item.accountName; currency = item.currency; accountExpanded = false }) }
                     }
                 }
@@ -3095,7 +3200,14 @@ private fun TransactionDialog(
                     } else {
                         ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
                             OutlinedTextField(target, {}, readOnly = true, label = { Text("To your account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
-                            ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
+                            ExposedDropdownMenu(
+                            expanded = targetExpanded,
+                            onDismissRequest = { targetExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                                 accounts.filter { it.accountName != account }.forEach { item -> DropdownMenuItem(text = { Text(item.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { target = item.accountName; targetExpanded = false }) }
                             }
                         }
