@@ -2504,7 +2504,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             val currentInHoldingCurrency = when {
                 linked.any { convertedContributions[it.transactionId] == null } -> null
                 latest != null && valuationAmount == null -> null
-                latest != null -> valuationAmount + linked.filter { it.transactionDate > latest.asOnDate ||
+                latest != null -> (valuationAmount ?: 0.0) + linked.filter { it.transactionDate > latest.asOnDate ||
                     (it.transactionDate == latest.asOnDate && it.createdAt > latest.createdAt) }
                     .sumOf { convertedContributions[it.transactionId] ?: 0.0 }
                 else -> holding.currentValue + linked.sumOf { convertedContributions[it.transactionId] ?: 0.0 }
