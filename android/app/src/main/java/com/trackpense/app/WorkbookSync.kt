@@ -285,7 +285,7 @@ object WorkbookSync {
                             val item = TransactionEntity(
                                 transactionId = id, transactionDate = date, transactionTime = "12:00:00",
                                 createdAt = old?.createdAt ?: now, updatedAt = now,
-                                transactionType = "transfer", amount = amount,
+                                transactionType = "transfer", amount = amount, currency = row.string(10).ifBlank { "INR" },
                                 accountId = localAccounts.values.firstOrNull { it.accountName == from }?.accountId ?: "default",
                                 accountName = from, category = row.string(5).ifBlank { "Transfer" },
                                 notes = "To: $to · " + row.string(6), referenceNumber = row.string(5),
@@ -338,6 +338,7 @@ object WorkbookSync {
                                 createdAt = old?.createdAt ?: now, updatedAt = now,
                                 transactionType = "investment",
                                 amount = if (contribution > 0.0) contribution else redemption,
+                                currency = row.string(15).ifBlank { "INR" },
                                 accountId = localAccounts.values.firstOrNull { it.accountName == row.string(4) }?.accountId ?: "default",
                                 accountName = row.string(4).ifBlank { "Cash" },
                                 category = name.ifBlank { "Investment" }, investmentId = row.string(14).ifBlank { old?.investmentId },
