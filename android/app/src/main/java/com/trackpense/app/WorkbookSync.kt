@@ -411,6 +411,9 @@ object WorkbookSync {
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID","Currency"))
+                    val portfolioSheet = book.getSheet("Investment Portfolio") ?: book.createSheet("Investment Portfolio")
+                    ensureHeader(portfolioSheet, 2, listOf("Investment / Fund","Type","Platform","Purchase Date","Initial Invested (Original)","Current Value (Original)","Currency","TrackPense ID","Updated At","Snapshot"))
+                    writeInvestmentPortfolio(portfolioSheet, investmentsMaster)
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (Original)","Outstanding (Original)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type","Currency"))
                     ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (Original)","Recorded At","Currency"))
                     ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (Original)","Recorded At","Currency"))
@@ -1122,6 +1125,18 @@ object WorkbookSync {
         }
     }
 
+    private fun writeInvestmentPortfolio(sheet: Sheet, items: List<InvestmentEntity>) {
+        val existing = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row -> row.string(7).takeIf { it.isNotBlank() }?.let { existing[it] = row } }
+        items.forEach { item ->
+            val row = existing[item.investmentId] ?: sheet.createRow(nextRow(sheet))
+            row.text(0, item.name); row.text(1, item.category); row.text(2, item.platform); row.text(3, item.purchaseDate)
+            row.num(4, item.initialInvestedAmount); row.num(5, item.currentValue); row.text(6, item.currency)
+            row.text(7, item.investmentId); row.text(8, item.updatedAt)
+            row.text(9, hash(listOf(item.name, item.category, item.platform, item.purchaseDate, item.initialInvestedAmount.toString(), item.currentValue.toString(), item.currency)))
+        }
+    }
+
     private fun writeInvestmentValuations(sheet: Sheet, items: List<InvestmentValuationEntity>, holdings: List<InvestmentEntity>) {
         val names = holdings.associate { it.investmentId to it.name }
         val existing = mutableMapOf<String, Row>()
@@ -1129,7 +1144,7 @@ object WorkbookSync {
         items.sortedBy { it.asOnDate }.forEach { item ->
             val key = item.investmentId + "|" + item.asOnDate
             val row = existing[key] ?: sheet.createRow(nextRow(sheet)).also { existing[key] = it }
-            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty()); row.num(3, item.value); row.text(4, item.createdAt); row.text(5, holdings.firstOrNull { it.investmentId == item.investmentId }?.currency ?: "INR")
+            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty()); row.num(3, item.value); row.text(4, item.createdAt); row.text(5, item.currency)
         }
     }
 
