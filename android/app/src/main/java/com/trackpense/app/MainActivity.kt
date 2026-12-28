@@ -495,7 +495,7 @@ private fun TrackPenseApp(
                     repeat(pair.second) {
                         val stamp = LocalDateTime.now().toString()
                         val transactionNotes = if (current.transactionType == "transfer") "To: " + current.targetAccount + " · " + current.notes else current.notes
-                        val linkedInvestmentId = if (current.transactionType == "investment") ensureInvestmentHolding(dao, null, current.category, current.currency, due.toString(), stamp) else null
+                        val linkedInvestmentId = if (current.transactionType == "investment") ensureInvestmentHolding(dao, current.investmentId, current.category, current.currency, due.toString(), stamp, current.investmentName) else null
                         dao.insertTransaction(TransactionEntity(
                             transactionId = current.recurringId + "_" + due.toString(),
                             transactionDate = due.toString(), transactionTime = "09:00:00",
@@ -725,9 +725,10 @@ private fun TrackPenseApp(
                                 val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
                                 dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
                             } })
-                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch {
-                                if (item.transactionType == "investment") ensureInvestmentHolding(dao, null, item.category, item.currency, item.startDate, LocalDateTime.now().toString())
-                                dao.insertRecurringTransaction(item); onDataChanged()
+                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, investmentHoldings, onSave = { item -> scope.launch {
+                                val stamp = LocalDateTime.now().toString()
+                                val linkedId = if (item.transactionType == "investment") ensureInvestmentHolding(dao, item.investmentId, item.category, item.currency, item.startDate, stamp, item.investmentName) else null
+                                dao.insertRecurringTransaction(item.copy(investmentId = linkedId)); onDataChanged()
                             } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
@@ -814,9 +815,10 @@ private fun TrackPenseApp(
                                 val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
                                 dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
                             } })
-                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch {
-                                if (item.transactionType == "investment") ensureInvestmentHolding(dao, null, item.category, item.currency, item.startDate, LocalDateTime.now().toString())
-                                dao.insertRecurringTransaction(item); onDataChanged()
+                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, investmentHoldings, onSave = { item -> scope.launch {
+                                val stamp = LocalDateTime.now().toString()
+                                val linkedId = if (item.transactionType == "investment") ensureInvestmentHolding(dao, item.investmentId, item.category, item.currency, item.startDate, stamp, item.investmentName) else null
+                                dao.insertRecurringTransaction(item.copy(investmentId = linkedId)); onDataChanged()
                             } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
@@ -1092,21 +1094,24 @@ private fun TrackPenseApp(
     }
 }
 
+private const val CREATE_NEW_INVESTMENT_ID = "__CREATE_NEW_INVESTMENT__"
+
 private suspend fun ensureInvestmentHolding(
     dao: TrackPenseDao,
     preferredInvestmentId: String?,
     investmentType: String,
     currency: String,
     purchaseDate: String,
-    stamp: String
+    stamp: String,
+    holdingName: String = ""
 ): String {
     val existing = dao.allInvestments()
-    val preferred = preferredInvestmentId?.let { id -> existing.firstOrNull { it.investmentId == id } }
-        ?.takeIf { it.category.equals(investmentType, ignoreCase = true) && it.currency == currency }
-    val holding = preferred ?: existing.firstOrNull {
+    val explicitlySelected = preferredInvestmentId?.takeIf { it != CREATE_NEW_INVESTMENT_ID }
+        ?.let { id -> existing.firstOrNull { it.investmentId == id } }
+    val holding = explicitlySelected ?: if (preferredInvestmentId == CREATE_NEW_INVESTMENT_ID) null else existing.firstOrNull {
         !it.isArchived && it.category.equals(investmentType, ignoreCase = true) && it.currency == currency
     } ?: InvestmentEntity(
-        name = investmentType,
+        name = holdingName.trim().ifBlank { investmentType },
         category = investmentType,
         purchaseDate = purchaseDate,
         initialInvestedAmount = 0.0,
@@ -1137,6 +1142,7 @@ private fun RecurringScreen(
     modifier: Modifier,
     schedules: List<RecurringTransactionEntity>,
     accounts: List<AccountEntity>,
+    holdings: List<InvestmentEntity>,
     onSave: (RecurringTransactionEntity) -> Unit,
     onToggle: (RecurringTransactionEntity) -> Unit,
     onDelete: (RecurringTransactionEntity) -> Unit
@@ -1187,7 +1193,7 @@ private fun RecurringScreen(
         }
     }
     if (showEditor) {
-        RecurringTransactionDialog(accounts, editing, onDismiss = { showEditor = false }) { updated ->
+        RecurringTransactionDialog(accounts, holdings, editing, onDismiss = { showEditor = false }) { updated ->
             onSave(updated)
             showEditor = false
         }
@@ -1214,6 +1220,7 @@ private fun transactionCategories(type: String): List<String> = when (type) {
 @Composable
 private fun RecurringTransactionDialog(
     accounts: List<AccountEntity>,
+    holdings: List<InvestmentEntity>,
     initial: RecurringTransactionEntity?,
     onDismiss: () -> Unit,
     onSave: (RecurringTransactionEntity) -> Unit
