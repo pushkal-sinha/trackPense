@@ -299,6 +299,188 @@ object WorkbookSync {
                         }
                     }
 
+                    // Import portfolio holdings first so transaction rows can resolve their Investment IDs.
+                    val portfolioSheetForRead = book.getSheet("Investment Portfolio")
+                    val localInvestments = dao.allInvestments().associateBy { it.investmentId }.toMutableMap()
+                    for (rowIndex in 3..portfolioSheetForRead.lastRowNum) {
+                        val row = portfolioSheetForRead.getRow(rowIndex) ?: continue
+                        val name = row.string(0)
+                        if (name.isBlank()) continue
+                        val currency = row.string(6).ifBlank { "INR" }
+                        val id = row.string(7).ifBlank {
+                            localInvestments.values.firstOrNull {
+                                it.name.equals(name, true) && it.category.equals(row.string(1), true) &&
+                                    it.platform.equals(row.string(2), true) && it.currency.equals(currency, true)
+                            }?.investmentId ?: UUID.randomUUID().toString()
+                        }
+                        val stamp = row.string(8)
+                        val values = listOf(name, row.string(1), row.string(2), row.string(3),
+                            row.number(4).toString(), row.number(5).toString(), currency)
+                        val currentHash = hash(values)
+                        val snapshot = row.string(9)
+                        if (row.string(7).isBlank()) {
+                            row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, currentHash)
+                        }
+                        val old = localInvestments[id]
+                        val changed = snapshot.isNotBlank() && snapshot != currentHash
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++; conflictIds.add(id); continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = InvestmentEntity(
+                                investmentId = id, name = name, category = row.string(1).ifBlank { "Other" },
+                                platform = row.string(2), purchaseDate = row.date(3),
+                                initialInvestedAmount = row.number(4), currentValue = row.number(5),
+                                currency = currency, notes = old?.notes.orEmpty(),
+                                createdAt = old?.createdAt ?: now, updatedAt = now
+                            )
+                            dao.insertInvestment(item)
+                            localInvestments[id] = item
+                            row.text(8, now); row.text(9, currentHash)
+                        }
+                    }
+
+                    // Import investment valuation history after holdings so every valuation has a valid holding.
+                    val localValuations = dao.allInvestmentValuations().associateBy { it.valuationId }.toMutableMap()
+                    val valuationSheetForRead = book.getSheet("Investment Valuations")
+                    for (rowIndex in 3..valuationSheetForRead.lastRowNum) {
+                        val row = valuationSheetForRead.getRow(rowIndex) ?: continue
+                        val date = row.date(0)
+                        val name = row.string(2)
+                        val value = row.number(3)
+                        if (date.isBlank() || value <= 0.0) continue
+                        val investmentId = row.string(1).ifBlank {
+                            localInvestments.values.firstOrNull { it.name.equals(name, true) }?.investmentId.orEmpty()
+                        }
+                        if (investmentId.isBlank() || investmentId !in localInvestments) continue
+                        val id = UUID.nameUUIDFromBytes("$investmentId|$date".toByteArray(Charsets.UTF_8)).toString()
+                        if (id !in localValuations) {
+                            val now = row.string(4).ifBlank { LocalDateTime.now().toString() }
+                            val item = InvestmentValuationEntity(
+                                valuationId = id, investmentId = investmentId, asOnDate = date, value = value,
+                                currency = row.string(5).ifBlank { localInvestments[investmentId]?.currency ?: "INR" },
+                                createdAt = now
+                            )
+                            dao.insertInvestmentValuation(item)
+                            localValuations[id] = item
+                        }
+                    }
+
+                    // Import debt records and their valuation history.
+                    val localDebts = dao.allDebts().associateBy { it.debtId }.toMutableMap()
+                    val debtSheetForRead = book.getSheet("Debts")
+                    for (rowIndex in 3..debtSheetForRead.lastRowNum) {
+                        val row = debtSheetForRead.getRow(rowIndex) ?: continue
+                        val title = row.string(0)
+                        if (title.isBlank()) continue
+                        val id = row.string(9).ifBlank {
+                            localDebts.values.firstOrNull {
+                                it.title.equals(title, true) && it.direction.equals(row.string(1), true) &&
+                                    it.personOrInstitution.equals(row.string(2), true)
+                            }?.debtId ?: UUID.randomUUID().toString()
+                        }
+                        val stamp = row.string(10)
+                        val debtType = row.string(12).ifBlank { "Other" }
+                        val currency = row.string(13).ifBlank { "INR" }
+                        val values = listOf(title, row.string(1), row.string(2), row.number(3).toString(),
+                            row.number(4).toString(), row.string(5), row.string(6), row.number(7).toString(),
+                            row.string(8), debtType, currency)
+                        val currentHash = hash(values)
+                        val snapshot = row.string(11)
+                        if (row.string(9).isBlank()) {
+                            row.text(9, id); row.text(10, LocalDateTime.now().toString()); row.text(11, currentHash)
+                        }
+                        val old = localDebts[id]
+                        val changed = snapshot.isNotBlank() && snapshot != currentHash
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++; conflictIds.add(id); continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = DebtEntity(
+                                debtId = id, title = title, direction = row.string(1).ifBlank { "Owed" },
+                                personOrInstitution = row.string(2), originalAmount = row.number(3),
+                                outstandingAmount = row.number(4), startDate = row.date(5), dueDate = row.date(6),
+                                interestRate = row.number(7), notes = row.string(8), debtType = debtType,
+                                currency = currency, createdAt = old?.createdAt ?: now, updatedAt = now
+                            )
+                            dao.insertDebt(item); localDebts[id] = item
+                            row.text(10, now); row.text(11, currentHash)
+                        }
+                    }
+                    val localDebtValuations = dao.allDebtValuations().associateBy { it.valuationId }.toMutableMap()
+                    val debtHistorySheet = book.getSheet("Debt History")
+                    for (rowIndex in 3..debtHistorySheet.lastRowNum) {
+                        val row = debtHistorySheet.getRow(rowIndex) ?: continue
+                        val date = row.date(0)
+                        val debtId = row.string(1)
+                        val amount = row.number(4)
+                        if (date.isBlank() || debtId !in localDebts || amount < 0.0) continue
+                        val id = UUID.nameUUIDFromBytes("$debtId|$date".toByteArray(Charsets.UTF_8)).toString()
+                        if (id !in localDebtValuations) {
+                            val item = DebtValuationEntity(
+                                valuationId = id, debtId = debtId, asOnDate = date,
+                                outstandingAmount = amount,
+                                createdAt = row.string(5).ifBlank { LocalDateTime.now().toString() }
+                            )
+                            dao.insertDebtValuation(item); localDebtValuations[id] = item
+                        }
+                    }
+
+                    // Import recurring schedules. Columns H:M are sync metadata and investment linkage.
+                    val recurringSheetForRead = book.getSheet("Recurring")
+                    val localRecurring = dao.allRecurringTransactions().associateBy { it.recurringId }.toMutableMap()
+                    for (rowIndex in 3..recurringSheetForRead.lastRowNum) {
+                        val row = recurringSheetForRead.getRow(rowIndex) ?: continue
+                        val name = row.string(0)
+                        val category = row.string(1)
+                        val amount = row.number(2)
+                        val nextDate = row.date(5)
+                        if (name.isBlank() && category.isBlank() || amount <= 0.0 || nextDate.isBlank()) continue
+                        val status = row.string(7).split("·")
+                        val type = status.firstOrNull()?.trim()?.lowercase().orEmpty().ifBlank { "expense" }
+                        val active = status.getOrNull(1)?.trim()?.equals("Paused", true) != true
+                        val dayFromFrequency = Regex("(?:day\\s*)(\\d{1,2})", RegexOption.IGNORE_CASE)
+                            .find(row.string(4))?.groupValues?.getOrNull(1)?.toIntOrNull()
+                        val day = (dayFromFrequency ?: runCatching { LocalDate.parse(nextDate).dayOfMonth }.getOrDefault(1)).coerceIn(1, 31)
+                        val id = row.string(10).ifBlank {
+                            localRecurring.values.firstOrNull {
+                                it.category.equals(category, true) && it.amount == amount &&
+                                    it.accountName.equals(row.string(6), true) && it.nextDueDate == nextDate
+                            }?.recurringId ?: UUID.randomUUID().toString()
+                        }
+                        val investmentId = row.string(8).ifBlank { null }
+                        val stamp = row.string(11)
+                        val snapshotValues = listOf(type, amount.toString(), row.string(3).ifBlank { "INR" },
+                            row.string(6).ifBlank { "Cash" }, category, name, nextDate, day.toString(),
+                            active.toString(), investmentId.orEmpty(), row.string(9))
+                        val currentHash = hash(snapshotValues)
+                        val snapshot = row.string(12)
+                        if (row.string(10).isBlank()) {
+                            row.text(10, id); row.text(11, LocalDateTime.now().toString()); row.text(12, currentHash)
+                        }
+                        val old = localRecurring[id]
+                        val changed = snapshot.isNotBlank() && snapshot != currentHash
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++; conflictIds.add(id); continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = RecurringTransactionEntity(
+                                recurringId = id, transactionType = type, amount = amount,
+                                currency = row.string(3).ifBlank { "INR" },
+                                accountId = localAccounts.values.firstOrNull { it.accountName.equals(row.string(6), true) }?.accountId ?: "default",
+                                accountName = row.string(6).ifBlank { "Cash" }, category = category.ifBlank { "Other" },
+                                notes = name, startDate = nextDate, nextDueDate = nextDate, recurrenceDay = day,
+                                investmentId = investmentId, investmentName = row.string(9),
+                                isActive = active, createdAt = old?.createdAt ?: now, updatedAt = now
+                            )
+                            dao.insertRecurringTransaction(item); localRecurring[id] = item
+                            row.text(11, now); row.text(12, currentHash)
+                        }
+                    }
+
                     // Import investment contributions and redemptions from the Investments tab.
                     val investmentSheet = book.getSheet("Investments")
                     for (rowIndex in 3..investmentSheet.lastRowNum) {
@@ -1133,14 +1315,24 @@ object WorkbookSync {
     }
 
     private fun writeRecurring(sheet: Sheet, items: List<RecurringTransactionEntity>) {
-        val rows = items.map { item ->
-            listOf(
-                item.notes.ifBlank { item.category }, item.category, item.amount, item.currency,
-                "Monthly · day ${item.recurrenceDay}", item.nextDueDate, item.accountName,
-                "${item.transactionType} · ${if (item.isActive) "Active" else "Paused"}"
-            )
+        ensureHeader(sheet, 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot"))
+        val byId = mutableMapOf<String, Row>()
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row ->
+            row.string(10).takeIf { it.isNotBlank() }?.let { byId[it] = row }
         }
-        writeTableRows(sheet, rows)
+        items.forEach { item ->
+            val row = byId[item.recurringId] ?: sheet.createRow(nextRow(sheet))
+            row.text(0, item.notes.ifBlank { item.category }); row.text(1, item.category)
+            row.num(2, item.amount); row.text(3, item.currency)
+            row.text(4, "Monthly · day ${item.recurrenceDay}"); row.text(5, item.nextDueDate)
+            row.text(6, item.accountName)
+            row.text(7, "${item.transactionType} · ${if (item.isActive) "Active" else "Paused"}")
+            row.text(8, item.investmentId.orEmpty()); row.text(9, item.investmentName)
+            row.text(10, item.recurringId); row.text(11, item.updatedAt)
+            row.text(12, hash(listOf(item.transactionType, item.amount.toString(), item.currency,
+                item.accountName, item.category, item.notes, item.nextDueDate, item.recurrenceDay.toString(),
+                item.isActive.toString(), item.investmentId.orEmpty(), item.investmentName)))
+        }
     }
 
     private suspend fun writeDashboard(context: Context, sheet: Sheet, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, accountBalances: Map<String, Double>, assets: List<AssetEntity>, investments: List<InvestmentEntity>, investmentValuations: List<InvestmentValuationEntity>, debts: List<DebtEntity>, defaultCurrency: String) {
