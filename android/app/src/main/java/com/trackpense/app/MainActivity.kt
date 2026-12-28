@@ -124,7 +124,7 @@ private fun transactionTypeColor(type: String): Color = when (type.trim().lowerc
 }
 
 private enum class AppTab(val label: String) {
-    HOME("Home"), INSIGHTS("Analytics"), ACTIVITY("Transactions"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), SETTINGS("Settings")
+    HOME("Home"), INSIGHTS("Analytics"), ACTIVITY("Transactions"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), CURRENCY_RATES("Conversion rates"), SETTINGS("Settings")
 }
 
 private fun categoryIcon(category: String) = when (category.lowercase()) {
@@ -169,6 +169,7 @@ private fun tabIcon(item: AppTab) = when (item) {
     AppTab.INVESTMENTS -> Icons.Default.TrendingUp
     AppTab.DEBTS -> Icons.Default.CreditCard
     AppTab.INSIGHTS -> Icons.Default.BarChart
+    AppTab.CURRENCY_RATES -> Icons.Default.SwapHoriz
     AppTab.SETTINGS -> Icons.Default.Settings
 }
 
