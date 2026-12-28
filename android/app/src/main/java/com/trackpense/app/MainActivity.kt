@@ -495,13 +495,14 @@ private fun TrackPenseApp(
                     repeat(pair.second) {
                         val stamp = LocalDateTime.now().toString()
                         val transactionNotes = if (current.transactionType == "transfer") "To: " + current.targetAccount + " · " + current.notes else current.notes
+                        val linkedInvestmentId = if (current.transactionType == "investment") ensureInvestmentHolding(dao, null, current.category, current.currency, due.toString(), stamp) else null
                         dao.insertTransaction(TransactionEntity(
                             transactionId = current.recurringId + "_" + due.toString(),
                             transactionDate = due.toString(), transactionTime = "09:00:00",
                             createdAt = stamp, updatedAt = stamp, transactionType = current.transactionType,
                             amount = current.amount, currency = current.currency,
                             accountId = current.accountId, accountName = current.accountName,
-                            category = current.category, merchantOrPayee = current.category,
+                            category = current.category, merchantOrPayee = current.category, investmentId = linkedInvestmentId,
                             notes = transactionNotes, isRecurring = true, recurrenceRule = current.recurringId
                         ))
                         val next = nextMonthlyOccurrence(due, current.recurrenceDay)
@@ -716,7 +717,10 @@ private fun TrackPenseApp(
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
+                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch {
+                                if (item.transactionType == "investment") ensureInvestmentHolding(dao, null, item.category, item.currency, item.startDate, LocalDateTime.now().toString())
+                                dao.insertRecurringTransaction(item); onDataChanged()
+                            } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
                                 dao.insertRecurringTransaction(item.copy(
@@ -794,7 +798,10 @@ private fun TrackPenseApp(
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch { dao.insertRecurringTransaction(item); onDataChanged() } }, onToggle = { item -> scope.launch { run {
+                            AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch {
+                                if (item.transactionType == "investment") ensureInvestmentHolding(dao, null, item.category, item.currency, item.startDate, LocalDateTime.now().toString())
+                                dao.insertRecurringTransaction(item); onDataChanged()
+                            } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
                                 val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
                                 dao.insertRecurringTransaction(item.copy(
@@ -1001,12 +1008,13 @@ private fun TrackPenseApp(
         TransactionDialog(accounts = accounts, holdings = investmentHoldings, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date, currency, investmentId ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
+                val linkedInvestmentId = if (type == "investment") ensureInvestmentHolding(dao, investmentId, category, currency, date, stamp) else null
                 dao.insertTransaction(
                     TransactionEntity(
                         transactionDate = date,
                         transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                         createdAt = stamp, updatedAt = stamp, transactionType = type,
-                        amount = amount, currency = currency, accountName = account, category = category, investmentId = investmentId,
+                        amount = amount, currency = currency, accountName = account, category = category, investmentId = linkedInvestmentId,
                         merchantOrPayee = category, notes = if (type == "transfer") transferNotes(target, note) else note
                     )
                 )
@@ -1066,6 +1074,32 @@ private fun TrackPenseApp(
             }
         }
     }
+}
+
+private suspend fun ensureInvestmentHolding(
+    dao: TrackPenseDao,
+    preferredInvestmentId: String?,
+    investmentType: String,
+    currency: String,
+    purchaseDate: String,
+    stamp: String
+): String {
+    val existing = dao.allInvestments()
+    val preferred = preferredInvestmentId?.let { id -> existing.firstOrNull { it.investmentId == id } }
+        ?.takeIf { it.category.equals(investmentType, ignoreCase = true) && it.currency == currency }
+    val holding = preferred ?: existing.firstOrNull {
+        !it.isArchived && it.category.equals(investmentType, ignoreCase = true) && it.currency == currency
+    } ?: InvestmentEntity(
+        name = investmentType,
+        category = investmentType,
+        purchaseDate = purchaseDate,
+        initialInvestedAmount = 0.0,
+        currentValue = 0.0,
+        currency = currency,
+        createdAt = stamp,
+        updatedAt = stamp
+    ).also { dao.insertInvestment(it) }
+    return holding.investmentId
 }
 
 private fun nextOccurrenceOnOrAfter(today: LocalDate, recurrenceDay: Int): LocalDate {
@@ -2419,6 +2453,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     val defaultCurrency = activeDefaultCurrency
     var convertedInvestmentValuations by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var unavailableInvestmentValuations by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var allTimePortfolioValue by remember { mutableStateOf<Double?>(0.0) }
     LaunchedEffect(investmentValuations, investmentHoldings, defaultCurrency) {
         val converted = mutableMapOf<String, Double>()
         val unavailable = mutableSetOf<String>()
@@ -2432,6 +2467,17 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
         convertedInvestmentValuations = converted
         unavailableInvestmentValuations = unavailable
+        val todayText = LocalDate.now().toString()
+        val portfolioValues = investmentHoldings.mapNotNull { holding ->
+            val latest = investmentValuations.filter { it.investmentId == holding.investmentId }
+                .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
+            val sourceCurrency = if (latest != null && latest.currency == "INR" && holding.currency != "INR") holding.currency else latest?.currency ?: holding.currency
+            val value = latest?.value ?: holding.currentValue
+            if (sourceCurrency == defaultCurrency) value else runCatching {
+                value * CurrencyRates.fetch(context, todayText, sourceCurrency, defaultCurrency)
+            }.getOrNull()?.takeIf { it.isFinite() }
+        }
+        allTimePortfolioValue = if (portfolioValues.size == investmentHoldings.size) portfolioValues.sum() else null
     }
     var convertedAmounts by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var unavailableIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -2478,7 +2524,8 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     val periodInvestmentItems = periodTransactions.filter { it.transactionType == "investment" }
     val periodIncome = totalOf(periodIncomeItems)
     val periodExpenses = totalOf(periodExpenseItems)
-    val periodInvestments = totalOf(periodInvestmentItems)
+    val periodInvestmentContributions = totalOf(periodInvestmentItems)
+    val periodInvestments = if (level == "Overall") allTimePortfolioValue else periodInvestmentContributions
     // Investments are allocations of savings, not day-to-day expenses.
     // Keep the savings calculation identical at Overall, Yearly and Monthly levels.
     val netSavings = if (periodIncome != null && periodExpenses != null) periodIncome - periodExpenses else null
@@ -2596,7 +2643,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 MetricCard("Expenses", periodExpenses?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
             }
         }
-        item { MetricCard("Investments", periodInvestments?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
+        item { MetricCard(if (level == "Overall") "Total portfolio value" else "Investment contributions", periodInvestments?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
         item {
             AnalyticsCard(title = "Income vs expenses", subtitle = when (level) {
                 "Yearly" -> "Monthly breakdown · $selectedYear"
@@ -2677,7 +2724,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             AnalyticsCard(title = "Quick insights", subtitle = periodLabel) {
                 InsightLine("Average monthly expenses", if (periodExpenses == null) "Rate unavailable" else money.format(averageMonthlySpend))
                 InsightLine("Highest spending category", categoryGroups.firstOrNull()?.first ?: "Not enough data")
-                InsightLine("Investment contributions", periodInvestments?.let { money.format(it) } ?: "Rate unavailable")
+                InsightLine(if (level == "Overall") "Total portfolio value" else "Investment contributions", periodInvestments?.let { money.format(it) } ?: "Rate unavailable")
                 InsightLine("Transfers", "Excluded from income and expenses")
             }
         }
@@ -3159,7 +3206,7 @@ private fun TransactionDialog(
     var amount by remember { mutableStateOf(initial?.amount?.toString() ?: "") }
     var currency by remember { mutableStateOf(initial?.currency ?: accounts.firstOrNull { it.accountName == (initial?.accountName ?: accounts.firstOrNull()?.accountName) }?.currency ?: "INR") }
     var currencyExpanded by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf(initial?.category ?: "Food & Dining") }
+    var category by remember { mutableStateOf(initial?.let { tx -> holdings.firstOrNull { it.investmentId == tx.investmentId }?.category ?: tx.category } ?: "Food & Dining") }
     var customCategory by remember { mutableStateOf("") }
     var account by remember { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName ?: "Cash") }
     var externalTransfer by remember { mutableStateOf(initial?.notes?.contains("· External ·") == true) }
@@ -3170,13 +3217,12 @@ private fun TransactionDialog(
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var selectedInvestmentId by remember(initial?.transactionId, holdings) { mutableStateOf(initial?.investmentId ?: holdings.firstOrNull { it.name.equals(initial?.category, true) }?.investmentId ?: holdings.firstOrNull { it.category.equals(initial?.category, true) }?.investmentId) }
-    var investmentExpanded by remember { mutableStateOf(false) }
+    var selectedInvestmentId by remember(initial?.transactionId, holdings) { mutableStateOf(initial?.investmentId) }
 
     val categories = transactionCategories(type)
     LaunchedEffect(type) { if (type != initial?.transactionType) { category = categories.first(); customCategory = "" } }
     val selectedHolding = holdings.firstOrNull { it.investmentId == selectedInvestmentId }
-    val resolvedCategory = if (type == "investment") selectedHolding?.name.orEmpty() else if (category == "Other") customCategory.trim() else category
+    val resolvedCategory = if (type == "investment") category else if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
     val validDate = runCatching { LocalDate.parse(date) }.isSuccess
     val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && (externalTransfer || target != account)))
@@ -3315,27 +3361,27 @@ private fun TransactionDialog(
                     }
                 }
                 if (type == "investment") {
-                    Text("Select the holding this contribution belongs to.", color = Green, style = MaterialTheme.typography.labelMedium)
-                    ExposedDropdownMenuBox(expanded = investmentExpanded, onExpandedChange = { investmentExpanded = it }) {
-                        OutlinedTextField(selectedHolding?.name ?: "Choose an investment", {}, readOnly = true,
-                            label = { Text("Investment holding") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(investmentExpanded) },
+                    Text("Choose the investment type. TrackPense will create and link its holding automatically.", color = Green, style = MaterialTheme.typography.labelMedium)
+                    ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                        OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                         ExposedDropdownMenu(
                             modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
-                            expanded = investmentExpanded,
-                            onDismissRequest = { investmentExpanded = false },
+                            expanded = categoryExpanded,
+                            onDismissRequest = { categoryExpanded = false },
                             shape = RoundedCornerShape(18.dp),
                             containerColor = MaterialTheme.colorScheme.surface,
                             tonalElevation = 5.dp,
                             shadowElevation = 8.dp
                         ) {
-                            holdings.forEach { h -> DropdownMenuItem(
-                                text = { Column { Text(h.name); Text(h.category, color = Muted, style = MaterialTheme.typography.bodySmall) } },
-                                colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { selectedInvestmentId = h.investmentId; investmentExpanded = false }
+                            categories.forEach { item -> DropdownMenuItem(
+                                text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } },
+                                colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface),
+                                onClick = { category = item; selectedInvestmentId = null; categoryExpanded = false }
                             ) }
                         }
                     }
-                    if (holdings.isEmpty()) Text("Add an investment holding first, then record its contribution here.", color = Red, style = MaterialTheme.typography.bodySmall)
                 } else {
                     ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
                         OutlinedTextField(category, {}, readOnly = true, label = { Text("Category") },
@@ -3417,8 +3463,8 @@ private fun TransactionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedHolding != null)) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment") selectedInvestmentId else null) },
-                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedHolding != null), shape = RoundedCornerShape(14.dp)) {
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank()) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment" && selectedHolding?.category.equals(resolvedCategory, true)) selectedInvestmentId else null) },
+                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
                 Text(if (initial == null) "Save transaction" else "Save changes")
             }
         },
