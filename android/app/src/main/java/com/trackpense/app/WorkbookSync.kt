@@ -157,9 +157,14 @@ object WorkbookSync {
                             val stamp = row.string(8)
                             val snapshot = row.string(9)
                             val currentHash = hash(listOf(name, row.string(1), row.string(2), row.string(3), row.string(4), row.string(5), row.string(6)))
+                            // Older app versions hashed openingBalance from the raw Double while
+                            // import hashes the formatted Excel cell. Accept that legacy snapshot
+                            // once so existing workbooks don't keep reporting false conflicts.
+                            val legacyHash = hash(listOf(name, row.string(1), row.string(2), row.string(3),
+                                localAccounts[id]?.openingBalance?.toString() ?: row.string(4), row.string(5), row.string(6)))
                             if (row.string(7).isBlank()) { row.text(7, id); row.text(8, LocalDateTime.now().toString()); row.text(9, currentHash) }
                             val old = localAccounts[id]
-                            val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash
+                            val changedInWorkbook = snapshot.isNotBlank() && snapshot != currentHash && snapshot != legacyHash
                             if (changedInWorkbook && old != null && old.updatedAt > stamp) {
                                 conflicts++; conflictIds.add(id); continue
                             }
