@@ -430,36 +430,48 @@ object WorkbookSync {
 
                     // Import recurring schedules. Columns H:M are sync metadata and investment linkage.
                     val recurringSheetForRead = book.getSheet("Recurring")
+                    val recurringHeader = recurringSheetForRead.getRow(2)
+                    val legacyRecurringLayout = recurringHeader?.string(4)?.contains("Next Date", true) == true
                     val localRecurring = dao.allRecurringTransactions().associateBy { it.recurringId }.toMutableMap()
                     for (rowIndex in 3..recurringSheetForRead.lastRowNum) {
                         val row = recurringSheetForRead.getRow(rowIndex) ?: continue
                         val name = row.string(0)
                         val category = row.string(1)
                         val amount = row.number(2)
-                        val nextDate = row.date(5)
-                        if (name.isBlank() && category.isBlank() || amount <= 0.0 || nextDate.isBlank()) continue
-                        val status = row.string(7).split("·")
+                        val frequency = row.string(if (legacyRecurringLayout) 3 else 4)
+                        val nextDate = row.date(if (legacyRecurringLayout) 4 else 5)
+                        val accountName = row.string(if (legacyRecurringLayout) 5 else 6).ifBlank { "Cash" }
+                        if ((name.isBlank() && category.isBlank()) || amount <= 0.0 || nextDate.isBlank()) continue
+                        val status = if (legacyRecurringLayout) listOf("expense", "Active") else row.string(7).split("·")
                         val type = status.firstOrNull()?.trim()?.lowercase().orEmpty().ifBlank { "expense" }
                         val active = status.getOrNull(1)?.trim()?.equals("Paused", true) != true
                         val dayFromFrequency = Regex("(?:day\\s*)(\\d{1,2})", RegexOption.IGNORE_CASE)
-                            .find(row.string(4))?.groupValues?.getOrNull(1)?.toIntOrNull()
+                            .find(frequency)?.groupValues?.getOrNull(1)?.toIntOrNull()
                         val day = (dayFromFrequency ?: runCatching { LocalDate.parse(nextDate).dayOfMonth }.getOrDefault(1)).coerceIn(1, 31)
-                        val id = row.string(10).ifBlank {
+                        val id = if (legacyRecurringLayout) {
                             localRecurring.values.firstOrNull {
                                 it.category.equals(category, true) && it.amount == amount &&
-                                    it.accountName.equals(row.string(6), true) && it.nextDueDate == nextDate
+                                    it.accountName.equals(accountName, true) && it.nextDueDate == nextDate
+                            }?.recurringId ?: UUID.randomUUID().toString()
+                        } else row.string(10).ifBlank {
+                            localRecurring.values.firstOrNull {
+                                it.category.equals(category, true) && it.amount == amount &&
+                                    it.accountName.equals(accountName, true) && it.nextDueDate == nextDate
                             }?.recurringId ?: UUID.randomUUID().toString()
                         }
-                        val investmentId = row.string(8).ifBlank { null }
-                        val stamp = row.string(11)
-                        val startDate = row.date(13).ifBlank { nextDate }
-                        val targetAccount = row.string(14)
-                        val snapshotValues = listOf(type, amount.toString(), row.string(3).ifBlank { "INR" },
-                            row.string(6).ifBlank { "Cash" }, category, name, startDate, nextDate, day.toString(),
-                            active.toString(), targetAccount, investmentId.orEmpty(), row.string(9))
+                        val currency = if (legacyRecurringLayout) "INR" else row.string(3).ifBlank { "INR" }
+                        val investmentId = if (legacyRecurringLayout) null else row.string(8).ifBlank { null }
+                        val investmentName = if (legacyRecurringLayout) "" else row.string(9)
+                        val stamp = if (legacyRecurringLayout) "" else row.string(11)
+                        val startDate = if (legacyRecurringLayout) nextDate else row.date(13).ifBlank { nextDate }
+                        val targetAccount = if (legacyRecurringLayout) "" else row.string(14)
+                        val recurringNotes = if (legacyRecurringLayout) row.string(6).ifBlank { name } else name
+                        val snapshotValues = listOf(type, amount.toString(), currency,
+                            accountName, category, recurringNotes, startDate, nextDate, day.toString(),
+                            active.toString(), targetAccount, investmentId.orEmpty(), investmentName)
                         val currentHash = hash(snapshotValues)
-                        val snapshot = row.string(12)
-                        if (row.string(10).isBlank()) {
+                        val snapshot = if (legacyRecurringLayout) "" else row.string(12)
+                        if (legacyRecurringLayout || row.string(10).isBlank()) {
                             row.text(10, id); row.text(11, LocalDateTime.now().toString()); row.text(12, currentHash)
                         }
                         val old = localRecurring[id]
@@ -471,11 +483,11 @@ object WorkbookSync {
                             val now = LocalDateTime.now().toString()
                             val item = RecurringTransactionEntity(
                                 recurringId = id, transactionType = type, amount = amount,
-                                currency = row.string(3).ifBlank { "INR" },
-                                accountId = localAccounts.values.firstOrNull { it.accountName.equals(row.string(6), true) }?.accountId ?: "default",
-                                accountName = row.string(6).ifBlank { "Cash" }, category = category.ifBlank { "Other" },
-                                notes = name, startDate = row.date(13).ifBlank { nextDate }, nextDueDate = nextDate, recurrenceDay = day,
-                                targetAccount = row.string(14), investmentId = investmentId, investmentName = row.string(9),
+                                currency = currency,
+                                accountId = localAccounts.values.firstOrNull { it.accountName.equals(accountName, true) }?.accountId ?: "default",
+                                accountName = accountName, category = category.ifBlank { "Other" },
+                                notes = recurringNotes, startDate = startDate, nextDueDate = nextDate, recurrenceDay = day,
+                                targetAccount = targetAccount, investmentId = investmentId, investmentName = investmentName,
                                 isActive = active, createdAt = old?.createdAt ?: now, updatedAt = now
                             )
                             dao.insertRecurringTransaction(item); localRecurring[id] = item
@@ -483,8 +495,48 @@ object WorkbookSync {
                         }
                     }
 
-                    // Import investment contributions and redemptions from the Investments tab.
+                    // Older workbooks store holdings as "Holding" rows in Investments rather than
+                    // in the separate Investment Portfolio tab. Import those rows as real holdings.
                     val investmentSheet = book.getSheet("Investments")
+                    for (rowIndex in 3..investmentSheet.lastRowNum) {
+                        val row = investmentSheet.getRow(rowIndex) ?: continue
+                        if (!row.string(2).equals("Holding", true) && !row.string(11).startsWith("HOLDING:")) continue
+                        val name = row.string(1)
+                        if (name.isBlank()) continue
+                        val currency = row.string(15).ifBlank { "INR" }
+                        val id = row.string(14).ifBlank {
+                            row.string(11).removePrefix("HOLDING:").takeIf { row.string(11).startsWith("HOLDING:") }
+                                ?: localInvestments.values.firstOrNull {
+                                    it.name.equals(name, true) && it.category.equals(row.string(2), true) &&
+                                        it.platform.equals(row.string(3), true) && it.currency.equals(currency, true)
+                                }?.investmentId ?: UUID.randomUUID().toString()
+                        }
+                        val stamp = row.string(12)
+                        val values = listOf(row.string(0), name, row.string(2), row.string(3),
+                            row.number(5).toString(), row.number(8).toString(), currency)
+                        val currentHash = hash(values)
+                        val snapshot = row.string(13)
+                        if (row.string(14).isBlank()) row.text(14, id)
+                        val old = localInvestments[id]
+                        val changed = snapshot.isNotBlank() && snapshot != currentHash
+                        if (changed && old != null && old.updatedAt > stamp) {
+                            conflicts++; conflictIds.add(id); continue
+                        }
+                        if (old == null || changed) {
+                            val now = LocalDateTime.now().toString()
+                            val item = InvestmentEntity(
+                                investmentId = id, name = name, category = old?.category ?: "Other",
+                                platform = row.string(3), purchaseDate = row.date(0),
+                                initialInvestedAmount = row.number(5), currentValue = row.number(8),
+                                currency = currency, notes = row.string(10),
+                                createdAt = old?.createdAt ?: now, updatedAt = now
+                            )
+                            dao.insertInvestment(item); localInvestments[id] = item
+                            row.text(12, now); row.text(13, currentHash)
+                        }
+                    }
+
+                    // Import investment contributions and redemptions from the Investments tab.
                     for (rowIndex in 3..investmentSheet.lastRowNum) {
                         val row = investmentSheet.getRow(rowIndex) ?: continue
                         val date = row.date(0)
