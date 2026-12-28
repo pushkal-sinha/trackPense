@@ -2191,8 +2191,9 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
    }
    if(category=="Other / Custom") OutlinedTextField(custom,{custom=it},label={Text("Custom category")},singleLine=true)
    OutlinedTextField(purchaseDate,{purchaseDate=it},label={Text("Purchase date (YYYY-MM-DD)")},singleLine=true)
-   OutlinedTextField(purchase,{purchase=it},label={Text("Purchase value (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
-   OutlinedTextField(current,{current=it},label={Text("Current estimated value (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   CurrencyField(currency, { currency = it })
+   OutlinedTextField(purchase,{purchase=it},label={Text("Purchase value ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   OutlinedTextField(current,{current=it},label={Text("Current estimated value ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
    OutlinedTextField(ownership,{ownership=it},label={Text("Ownership")},singleLine=true)
    OutlinedTextField(location,{location=it},label={Text("Location (optional)")},singleLine=true)
    OutlinedTextField(notes,{notes=it},label={Text("Notes (optional)")})
