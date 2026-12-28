@@ -540,9 +540,12 @@ private fun TrackPenseApp(
                 workbookStatus.startsWith("Empty workbook recovered")
             if (existingWorkbookImported) {
                 // The importer has already restored Profile, accounts and the other sheets.
-                // Do not make an existing-workbook user complete the fresh-install wizard.
+                // Keep the marker when the workbook has no profile name, so a blank name
+                // cannot accidentally reopen the fresh-install wizard on the next recomposition.
                 showSetupWizard = false
-                setupPreferences.edit().putBoolean("skip_setup_for_existing_workbook", false).apply()
+                if (profileName.isNotBlank()) {
+                    setupPreferences.edit().putBoolean("skip_setup_for_existing_workbook", false).apply()
+                }
             }
         } else if (profileName.isBlank()) {
             showSetupWizard = true
