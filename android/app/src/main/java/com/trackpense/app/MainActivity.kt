@@ -1200,6 +1200,7 @@ private fun RecurringTransactionDialog(
                 ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
                     OutlinedTextField(type.replaceFirstChar { it.uppercase() }, {}, readOnly = true, label = { Text("Transaction type") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = typeExpanded,
                             onDismissRequest = { typeExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1216,6 +1217,7 @@ private fun RecurringTransactionDialog(
                     ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
                         OutlinedTextField(currency, {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
                         ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = currencyExpanded,
                             onDismissRequest = { currencyExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1242,6 +1244,7 @@ private fun RecurringTransactionDialog(
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
                     OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = categoryExpanded,
                             onDismissRequest = { categoryExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1255,6 +1258,7 @@ private fun RecurringTransactionDialog(
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
                     OutlinedTextField(account, {}, readOnly = true, label = { Text(if (type == "transfer") "From account" else "Account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                     ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = accountExpanded,
                             onDismissRequest = { accountExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -1269,6 +1273,7 @@ private fun RecurringTransactionDialog(
                     ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
                         OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                         ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = targetExpanded,
                             onDismissRequest = { targetExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2062,6 +2067,7 @@ private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) 
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier.menuAnchor().fillMaxWidth())
         ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2092,6 +2098,7 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
             ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                 OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, leadingIcon = { Icon(categoryIcon(category), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                 ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2173,6 +2180,7 @@ private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String
             ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = it }) {
                 OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                 ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = typeExpanded,
                             onDismissRequest = { typeExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2256,6 +2264,7 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
    ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it}) {
     OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
     ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = expanded,
                             onDismissRequest = {expanded=false},
                             shape = RoundedCornerShape(18.dp),
@@ -2615,6 +2624,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp)
                         )
                         ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = currencyExpanded,
                             onDismissRequest = { currencyExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -2867,6 +2877,7 @@ private fun SetupWizard(
                         ExposedDropdownMenuBox(expanded = debtTypeExpanded, onExpandedChange = { debtTypeExpanded = it }) {
                             OutlinedTextField(debtType, {}, readOnly = true, label = { Text("Debt type") }, leadingIcon = { Icon(categoryIcon(debtType), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(debtTypeExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                             ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = debtTypeExpanded,
                             onDismissRequest = { debtTypeExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3101,6 +3112,7 @@ private fun TransactionDialog(
                                 modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true
                             )
                             ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = currencyExpanded,
                             onDismissRequest = { currencyExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3141,6 +3153,7 @@ private fun TransactionDialog(
                             label = { Text("Investment holding") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(investmentExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                         ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = investmentExpanded,
                             onDismissRequest = { investmentExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3161,6 +3174,7 @@ private fun TransactionDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                         ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = categoryExpanded,
                             onDismissRequest = { categoryExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3178,6 +3192,7 @@ private fun TransactionDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(accountExpanded) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                     ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = accountExpanded,
                             onDismissRequest = { accountExpanded = false },
                             shape = RoundedCornerShape(18.dp),
@@ -3201,6 +3216,7 @@ private fun TransactionDialog(
                         ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
                             OutlinedTextField(target, {}, readOnly = true, label = { Text("To your account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                             ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
                             expanded = targetExpanded,
                             onDismissRequest = { targetExpanded = false },
                             shape = RoundedCornerShape(18.dp),
