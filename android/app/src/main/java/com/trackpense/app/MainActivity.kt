@@ -1204,14 +1204,25 @@ private fun RecurringTransactionDialog(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }, modifier = Modifier.weight(0.9f)) {
-                        OutlinedTextField(currency, {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
+                        OutlinedTextField(currency, {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
                         ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
                             CurrencyRates.supported.forEach { item -> DropdownMenuItem(text = { Text(item.code + " · " + item.name) }, onClick = { currency = item.code; currencyExpanded = false }) }
                         }
                     }
-                    OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1.1f), shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(
+                        value = amount, onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Amount") }, placeholder = { Text("0") },
+                        leadingIcon = { Text(CurrencyRates.supported.firstOrNull { it.code == currency }?.symbol ?: currency, fontWeight = FontWeight.SemiBold) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
+                        textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = when { amount.length > 13 -> 18.sp; amount.length > 10 -> 21.sp; amount.length > 7 -> 24.sp; else -> 28.sp }),
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF5F7FB),
+                            unfocusedContainerColor = if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF5F7FB)
+                        )
+                    )
                 }
                 ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
                     OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
@@ -2999,33 +3010,43 @@ private fun TransactionDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Sage.copy(alpha = .72f))) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = if (MaterialTheme.colorScheme.background == Color.Black) Sage.copy(alpha = .72f) else Color(0xFFF5F7FB))
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AMOUNT", color = Green, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
-                                OutlinedTextField(value = currency, onValueChange = {}, readOnly = true, label = { Text("Currency") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) }, modifier = Modifier.menuAnchor().widthIn(min = 112.dp), shape = RoundedCornerShape(12.dp), singleLine = true)
-                                ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
-                                    CurrencyRates.supported.forEach { item ->
-                                        DropdownMenuItem(text = { Text("${item.code} · ${item.name}") }, onClick = { currency = item.code; currencyExpanded = false })
-                                    }
+                        ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
+                            OutlinedTextField(
+                                value = currency, onValueChange = {}, readOnly = true, label = { Text("Currency") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) },
+                                modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(12.dp), singleLine = true
+                            )
+                            ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
+                                CurrencyRates.supported.forEach { item ->
+                                    DropdownMenuItem(text = { Text("${item.code} · ${item.name}") }, onClick = { currency = item.code; currencyExpanded = false })
                                 }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            OutlinedTextField(
-                                value = amount,
-                                onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                placeholder = { Text("0") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                modifier = Modifier.weight(1f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
-                                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
-                                )
-                            )
                         }
+                        OutlinedTextField(
+                            value = amount,
+                            onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            placeholder = { Text("0") },
+                            leadingIcon = { Text(CurrencyRates.supported.firstOrNull { it.code == currency }?.symbol ?: currency, fontWeight = FontWeight.SemiBold) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.headlineMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = when { amount.length > 13 -> 18.sp; amount.length > 10 -> 21.sp; amount.length > 7 -> 24.sp; else -> 30.sp }
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Green.copy(alpha = .65f), unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                focusedContainerColor = if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceVariant else Color.White,
+                                unfocusedContainerColor = if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceVariant else Color.White
+                            )
+                        )
                     }
                 }
                 if (type == "investment") {
