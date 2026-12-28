@@ -535,10 +535,16 @@ private fun TrackPenseApp(
     val setupPreferences = LocalContext.current.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE)
     LaunchedEffect(workbookStatus, profileName) {
         val importingExistingWorkbook = setupPreferences.getBoolean("skip_setup_for_existing_workbook", false)
-        // First-run onboarding must not depend on a workbook sync finishing. The sync
-        // may already be running (or complete) before this composable starts observing
-        // workbookStatus, which otherwise leaves a fresh install on the home screen.
-        if (!importingExistingWorkbook && profileName.isBlank()) {
+        if (importingExistingWorkbook) {
+            val existingWorkbookImported = workbookStatus.startsWith("Workbook updated") ||
+                workbookStatus.startsWith("Empty workbook recovered")
+            if (existingWorkbookImported) {
+                // The importer has already restored Profile, accounts and the other sheets.
+                // Do not make an existing-workbook user complete the fresh-install wizard.
+                showSetupWizard = false
+                setupPreferences.edit().putBoolean("skip_setup_for_existing_workbook", false).apply()
+            }
+        } else if (profileName.isBlank()) {
             showSetupWizard = true
         }
     }
@@ -980,10 +986,11 @@ private fun TrackPenseApp(
         SetupWizard(
             initialName = profileName,
             dao = dao,
+            workbookStatus = workbookStatus,
+            onChooseFolder = onChooseFolder,
+            onChooseExistingWorkbook = onChooseExistingWorkbook,
             onNameSaved = onProfileNameChange,
-            onProfileSaved = {
-                if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true
-            },
+            onProfileSaved = {},
             onAppLockChange = onAppLockChange,
             onComplete = {
                 showSetupWizard = false
@@ -1274,31 +1281,28 @@ private fun RecurringTransactionDialog(
     }
     var account by remember(initial?.recurringId) { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName.orEmpty()) }
     var target by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount ?: accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()) }
-    var date by remember(initial?.recurringId) { mutableStateOf(initial?.startDate ?: LocalDate.now().toString()) }
-    var time by remember(initial?.recurringId) { mutableStateOf(initial?.recurrenceTime ?: "09:00") }
+    var dateTime by remember(initial?.recurringId) {
+        mutableStateOf(
+            LocalDateTime.of(
+                runCatching { LocalDate.parse(initial?.startDate) }.getOrDefault(LocalDate.now()),
+                runCatching { LocalTime.parse(initial?.recurrenceTime ?: "09:00") }.getOrDefault(LocalTime.of(9, 0))
+            ).toString()
+        )
+    }
     var frequency by remember(initial?.recurringId) { mutableStateOf(initial?.recurrenceFrequency ?: "monthly") }
     var frequencyExpanded by remember { mutableStateOf(false) }
     var note by remember(initial?.recurringId) { mutableStateOf(initial?.notes ?: "") }
     var typeExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    val validDate = runCatching { LocalDate.parse(date); LocalTime.parse(time); true }.getOrDefault(false)
-    if (showDatePicker) {
-        val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialDate.toEpochDay() * 86_400_000L
+    var showDateTimePicker by remember { mutableStateOf(false) }
+    val validDate = runCatching { LocalDateTime.parse(dateTime) }.isSuccess
+    if (showDateTimePicker) {
+        CombinedDateTimePickerDialog(
+            initialValue = dateTime,
+            onDismiss = { showDateTimePicker = false },
+            onConfirm = { dateTime = it; showDateTimePicker = false }
         )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { millis -> date = LocalDate.ofEpochDay(millis / 86_400_000L).toString() }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
-        ) { DatePicker(state = pickerState) }
     }
     val validAmount = amount.toDoubleOrNull()?.let { it > 0.0 } == true
     val validAccount = accounts.any { it.accountName == account } && (type != "transfer" || (target.isNotBlank() && target != account))
@@ -1430,14 +1434,12 @@ private fun RecurringTransactionDialog(
                         }
                     }
                 }
-                OutlinedTextField(time, { time = it }, label = { Text("Time (HH:mm)") }, placeholder = { Text("09:00") },
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
                 OutlinedTextField(
-                    value = runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("dd MMM yyyy")) }.getOrDefault(date),
+                    value = runCatching { LocalDateTime.parse(dateTime).format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a")) }.getOrDefault(dateTime),
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("First transaction date") },
-                    trailingIcon = { IconButton(onClick = { showDatePicker = true }) { Icon(Icons.Default.CalendarMonth, "Choose start date", tint = Green) } },
+                    label = { Text("First transaction date & time") },
+                    trailingIcon = { IconButton(onClick = { showDateTimePicker = true }) { Icon(Icons.Default.Event, "Choose date and time", tint = Green) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1456,7 +1458,8 @@ private fun RecurringTransactionDialog(
                 enabled = validAmount && category.isNotBlank() && validDate && validAccount && (!creatingNewHolding || investmentName.isNotBlank()),
                 onClick = {
                     val stamp = LocalDateTime.now().toString()
-                    val start = LocalDate.parse(date)
+                    val selectedDateTime = LocalDateTime.parse(dateTime)
+                    val start = selectedDateTime.toLocalDate()
                     val old = initial
                     val dateChanged = old != null && start.toString() != old.startDate
                     val frequencyChanged = old != null && frequency != old.recurrenceFrequency
@@ -1479,7 +1482,7 @@ private fun RecurringTransactionDialog(
                         nextDueDate = nextDate.toString(),
                         recurrenceDay = if (old == null || start.toString() != old.startDate) start.dayOfMonth else old.recurrenceDay,
                         recurrenceFrequency = frequency,
-                        recurrenceTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm")),
+                        recurrenceTime = selectedDateTime.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")),
                         investmentId = if (type == "investment") selectedInvestmentId else null,
                         investmentName = if (type == "investment") if (creatingNewHolding) investmentName.trim() else selectedHolding?.name.orEmpty() else "",
                         isActive = old?.isActive ?: true,
@@ -3138,9 +3141,50 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun CombinedDateTimePickerDialog(
+    initialValue: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val initial = runCatching { LocalDateTime.parse(initialValue) }.getOrDefault(LocalDateTime.now())
+    val dateState = rememberDatePickerState(initialSelectedDateMillis = initial.toLocalDate().toEpochDay() * 86_400_000L)
+    val timeState = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
+    var selectedTab by remember { mutableIntStateOf(0) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select date & time") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TabRow(selectedTabIndex = selectedTab) {
+                    Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Date") })
+                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Time") })
+                }
+                if (selectedTab == 0) {
+                    DatePicker(state = dateState, showModeToggle = false)
+                } else {
+                    TimePicker(state = timeState, modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val date = dateState.selectedDateMillis?.let { LocalDate.ofEpochDay(it / 86_400_000L) } ?: initial.toLocalDate()
+                onConfirm(LocalDateTime.of(date, LocalTime.of(timeState.hour, timeState.minute)).toString())
+            }) { Text("Done") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = cardSurfaceColor()
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun SetupWizard(
     initialName: String,
     dao: TrackPenseDao,
+    workbookStatus: String,
+    onChooseFolder: () -> Unit,
+    onChooseExistingWorkbook: () -> Unit,
     onNameSaved: (String) -> Unit,
     onProfileSaved: () -> Unit,
     onAppLockChange: (Boolean) -> Unit,
@@ -3165,25 +3209,49 @@ private fun SetupWizard(
     var debtAmount by remember { mutableStateOf("") }
     var enableLock by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    val titles = listOf("Your profile", "Bank accounts", "Investments", "Debts", "Security")
+    val titles = listOf("Connect a workbook", "Your profile", "Bank accounts", "Investments", "Debts", "Security")
     AlertDialog(
         onDismissRequest = {},
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Let's set up TrackPense")
-                Text("Step ${step + 1} of 5 · ${titles[step]}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                LinearProgressIndicator(progress = { (step + 1) / 5f }, modifier = Modifier.fillMaxWidth(), color = Green)
+                Text("Step ${step + 1} of 6 · ${titles[step]}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                LinearProgressIndicator(progress = { (step + 1) / 6f }, modifier = Modifier.fillMaxWidth(), color = Green)
             }
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (step) {
                     0 -> {
+                        Text("Start by choosing where your financial data will live.")
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Use an existing workbook", fontWeight = FontWeight.SemiBold)
+                                Text("Connect your TrackPense Excel file. The app will restore your profile name, transactions, accounts, investments, assets, debts and recurring schedules. No additional setup steps are required.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(onClick = onChooseExistingWorkbook, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Connect existing workbook")
+                                }
+                            }
+                        }
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Create a new workbook", fontWeight = FontWeight.SemiBold)
+                                Text("Choose a folder for a new Excel workbook, then continue through the profile and optional account, investment, debt and security steps.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { onChooseFolder(); step = 1; message = "" }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Create new workbook")
+                                }
+                            }
+                        }
+                        if (workbookStatus.startsWith("Importing") || workbookStatus.startsWith("Workbook sync failed")) {
+                            Text(workbookStatus, color = if (workbookStatus.startsWith("Workbook sync failed")) Red else Green, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    1 -> {
                         Text("What should we call you? This name will appear in the app and be saved in your workbook.")
                         OutlinedTextField(name, { name = it; message = "" }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         if (message.isNotBlank()) Text(message, color = Red, style = MaterialTheme.typography.bodySmall)
                     }
-                    1 -> {
+                    2 -> {
                         Text("Add your accounts and opening balances. You can add more later.")
                         OutlinedTextField(accountName, { accountName = it }, label = { Text("Account name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(bank, { bank = it }, label = { Text("Bank / institution (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -3198,8 +3266,8 @@ private fun SetupWizard(
                         }, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
                         if (message.isNotBlank()) Text(message, color = Green, style = MaterialTheme.typography.bodySmall)
                     }
-                    2 -> {
-                        Text("Add investments you already hold. You can skip this if you want to start later.")
+                    3 -> {
+                        Text("Add investments you already hold.", You can skip this if you want to start later.")
                         OutlinedTextField(investmentName, { investmentName = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(investmentCategory, { investmentCategory = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         CurrencyField(investmentCurrency, { investmentCurrency = it })
@@ -3218,7 +3286,7 @@ private fun SetupWizard(
                         }, modifier = Modifier.fillMaxWidth()) { Text("Add investment") }
                         if (message.isNotBlank()) Text(message, color = Green, style = MaterialTheme.typography.bodySmall)
                     }
-                    3 -> {
+                    4 -> {
                         Text("Add loans or money owed to you.")
                         OutlinedTextField(debtName, { debtName = it }, label = { Text("Debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         ExposedDropdownMenuBox(expanded = debtTypeExpanded, onExpandedChange = { debtTypeExpanded = it }) {
@@ -3254,7 +3322,7 @@ private fun SetupWizard(
                         }, modifier = Modifier.fillMaxWidth()) { Text("Add debt") }
                         if (message.isNotBlank()) Text(message, color = Green, style = MaterialTheme.typography.bodySmall)
                     }
-                    4 -> {
+                    5 -> {
                         Text("Optional: protect TrackPense with your phone's screen lock PIN, pattern or biometrics.")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -3269,19 +3337,21 @@ private fun SetupWizard(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (step > 0) TextButton(onClick = { step--; message = "" }) { Text("Back") }
+                if (step > 1) TextButton(onClick = { step--; message = "" }) { Text("Back") }
                 Button(onClick = {
                     if (step == 0) {
+                        message = "Choose an existing workbook or create a new one."
+                    } else if (step == 1) {
                         if (name.isBlank()) message = "Your name is required."
                         else { onNameSaved(name.trim()); onProfileSaved(); step++; message = "" }
-                    } else if (step < 4) { step++; message = "" }
+                    } else if (step < 5) { step++; message = "" }
                     else { onAppLockChange(enableLock); onComplete() }
-                }) { Text(if (step == 4) "Finish" else "Continue") }
+                }) { Text(if (step == 5) "Finish" else "Continue") }
             }
         },
         dismissButton = {
-            if (step in 1..3) TextButton(onClick = { step++; message = "" }) { Text("Skip") }
-            else if (step == 4) TextButton(onClick = { enableLock = false; onAppLockChange(false); onComplete() }) { Text("Skip") }
+            if (step in 2..4) TextButton(onClick = { step++; message = "" }) { Text("Skip") }
+            else if (step == 5) TextButton(onClick = { enableLock = false; onAppLockChange(false); onComplete() }) { Text("Skip") }
         },
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -3348,12 +3418,18 @@ private fun TransactionDialog(
     var externalTransfer by remember { mutableStateOf(initial?.notes?.contains("· External ·") == true) }
     var target by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter("To: ")?.substringBefore(" · ") ?: accounts.getOrNull(1)?.accountName ?: "") }
     var note by remember { mutableStateOf(initial?.takeIf { it.transactionType == "transfer" }?.notes?.substringAfter(" · ", "") ?: initial?.notes.orEmpty()) }
-    var date by remember { mutableStateOf(initial?.transactionDate ?: LocalDate.now().toString()) }
-    var time by remember { mutableStateOf(initial?.transactionTime?.take(5) ?: LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))) }
+    var dateTime by remember {
+        mutableStateOf(
+            LocalDateTime.of(
+                runCatching { LocalDate.parse(initial?.transactionDate) }.getOrDefault(LocalDate.now()),
+                runCatching { LocalTime.parse(initial?.transactionTime?.take(5) ?: LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))) }.getOrDefault(LocalTime.now())
+            ).toString()
+        )
+    }
     var categoryExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var showDateTimePicker by remember { mutableStateOf(false) }
     var selectedInvestmentId by remember(initial?.transactionId, holdings) { mutableStateOf(initial?.investmentId ?: CREATE_NEW_INVESTMENT_ID) }
     var newHoldingName by remember(initial?.transactionId) { mutableStateOf(if (initial?.investmentId != null) initial.merchantOrPayee else "") }
     var holdingExpanded by remember { mutableStateOf(false) }
@@ -3370,30 +3446,15 @@ private fun TransactionDialog(
     val creatingNewHolding = type == "investment" && selectedInvestmentId == CREATE_NEW_INVESTMENT_ID
     val resolvedCategory = if (type == "investment") category else if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
-    val validDate = runCatching { LocalDate.parse(date); LocalTime.parse(time) }.isSuccess
+    val validDate = runCatching { LocalDateTime.parse(dateTime) }.isSuccess
     val validAccount = account.isNotBlank() && (type != "transfer" || (target.isNotBlank() && (externalTransfer || target != account)))
 
-    if (showDatePicker) {
-        val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialDate.toEpochDay() * 86_400_000L
+    if (showDateTimePicker) {
+        CombinedDateTimePickerDialog(
+            initialValue = dateTime,
+            onDismiss = { showDateTimePicker = false },
+            onConfirm = { dateTime = it; showDateTimePicker = false }
         )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { millis ->
-                        date = LocalDate.ofEpochDay(millis / 86_400_000L).toString()
-                    }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
-            }
-        ) {
-            DatePicker(state = pickerState)
-        }
     }
 
     AlertDialog(
@@ -3601,16 +3662,14 @@ private fun TransactionDialog(
                         if (accounts.size < 2) Text("Add another account to transfer between your own accounts.", color = Red, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                OutlinedTextField(time, { time = it }, label = { Text("Time (HH:mm)") }, placeholder = { Text("14:30") },
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                 OutlinedTextField(
-                    value = date,
+                    value = runCatching { LocalDateTime.parse(dateTime).format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a")) }.getOrDefault(dateTime),
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Date") },
+                    label = { Text("Transaction date & time") },
                     trailingIcon = {
-                        IconButton(onClick = { showDatePicker = true }) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = "Choose date", tint = Green)
+                        IconButton(onClick = { showDateTimePicker = true }) {
+                            Icon(Icons.Default.Event, contentDescription = "Choose date and time", tint = Green)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -3622,7 +3681,7 @@ private fun TransactionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank())) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment") selectedInvestmentId else null, if (type == "investment") (selectedHolding?.name ?: newHoldingName.trim()) else "", time) },
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank())) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, LocalDateTime.parse(dateTime).toLocalDate().toString(), currency, if (type == "investment") selectedInvestmentId else null, if (type == "investment") (selectedHolding?.name ?: newHoldingName.trim()) else "", LocalDateTime.parse(dateTime).toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))) },
                 enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (type != "investment" || selectedInvestmentId != null) && (!creatingNewHolding || newHoldingName.isNotBlank()), shape = RoundedCornerShape(14.dp)) {
                 Text(if (initial == null) "Save transaction" else "Save changes")
             }
