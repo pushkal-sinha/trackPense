@@ -53,11 +53,9 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
             try {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val key = "widget_$id"
-            val type = "expense"
             var amount = prefs.getString("${key}_amount", "") ?: ""
             var categoryIndex = prefs.getInt("${key}_category", 0)
             var accountIndex = prefs.getInt("${key}_account", 0)
-            var date = prefs.getString("${key}_date", LocalDate.now().toString()) ?: LocalDate.now().toString()
             var message = ""
             val dao = TrackPenseDatabase.get(context).dao()
             val accounts = dao.allAccounts().ifEmpty {
@@ -83,7 +81,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                         val selectedCategory = categories[categoryIndex.coerceIn(categories.indices)]
                         dao.insertTransaction(TransactionEntity(
                             transactionId = UUID.randomUUID().toString(),
-                            transactionDate = runCatching { LocalDate.parse(date).toString() }.getOrDefault(LocalDate.now().toString()),
+                            transactionDate = LocalDate.now().toString(),
                             transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                             createdAt = stamp, updatedAt = stamp,
                             transactionType = "expense", amount = value,
@@ -99,7 +97,6 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
                 .putString("${key}_amount", amount)
                 .putInt("${key}_category", categoryIndex)
                 .putInt("${key}_account", accountIndex)
-                .putString("${key}_date", date)
                 .putString("${key}_message", message)
                 .apply()
             render(context, id, accounts, message)
@@ -128,7 +125,6 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         val categoryIndex = prefs.getInt("${key}_category", 0).coerceIn(categories.indices)
         val accountIndex = prefs.getInt("${key}_account", 0).coerceIn(accounts.indices)
         val account = accounts[accountIndex]
-        val date = runCatching { LocalDate.parse(prefs.getString("${key}_date", LocalDate.now().toString())) }.getOrDefault(LocalDate.now())
         val views = RemoteViews(context.packageName, R.layout.widget_add_transaction)
         // Keep the home-screen widget in step with the accent selected in app Settings.
         val accentName = context.getSharedPreferences("trackpense", Context.MODE_PRIVATE)
