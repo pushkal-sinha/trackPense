@@ -402,6 +402,7 @@ object WorkbookSync {
                     val accounts = dao.allAccounts()
                     val transactions = dao.allTransactions()
                     val investmentsMaster = dao.allInvestments()
+                    val investmentValuationsMaster = dao.allInvestmentValuations()
                     val debtsMaster = dao.allDebts()
                     val assetsMaster = dao.allAssets()
                     val recurringMaster = dao.allRecurringTransactions()
@@ -412,8 +413,8 @@ object WorkbookSync {
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
                     ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID","Currency"))
                     val portfolioSheet = book.getSheet("Investment Portfolio") ?: book.createSheet("Investment Portfolio")
-                    ensureHeader(portfolioSheet, 2, listOf("Investment / Fund","Type","Platform","Purchase Date","Initial Invested (Original)","Current Value (Original)","Currency","TrackPense ID","Updated At","Snapshot"))
-                    writeInvestmentPortfolio(portfolioSheet, investmentsMaster)
+                    ensureHeader(portfolioSheet, 2, listOf("Investment / Fund","Type","Platform","Purchase Date","Initial Invested (Original)","Current Value (Original)","Currency","TrackPense ID","Updated At","Snapshot","Invested (Default Currency)","Current Value (Default Currency)","Reporting Currency"))
+                    writeInvestmentPortfolio(context, portfolioSheet, investmentsMaster, investmentValuationsMaster, transactions, defaultCurrency)
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (Original)","Outstanding (Original)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type","Currency"))
                     ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (Original)","Recorded At","Currency"))
                     ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (Original)","Recorded At","Currency"))
@@ -452,9 +453,9 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Annual Review","Value"))
                     writeYearlyReport(context, book.getSheet("Yearly Report"), transactions, defaultCurrency)
                     writeCategoryAnalysis(context, book.getSheet("Category Analysis"), transactions, defaultCurrency)
-                    writeNetWorth(context, book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster, defaultCurrency)
+                    writeNetWorth(context, book.getSheet("Net Worth"), accounts, accountBalances, assetsMaster, investmentsMaster, investmentValuationsMaster, transactions, debtsMaster, defaultCurrency)
                     writeRecurring(book.getSheet("Recurring"), recurringMaster)
-                    writeDashboard(context, book.getSheet("Dashboard"), transactions, accounts, accountBalances, assetsMaster, investmentsMaster, debtsMaster, defaultCurrency)
+                    writeDashboard(context, book.getSheet("Dashboard"), transactions, accounts, accountBalances, assetsMaster, investmentsMaster, investmentValuationsMaster, debtsMaster, defaultCurrency)
                     val profileDataRow = book.getSheet("Profile").getRow(0) ?: book.getSheet("Profile").createRow(0)
                     profileDataRow.createCell(0).setCellValue("User Name")
                     profileDataRow.createCell(1).setCellValue(context.getSharedPreferences("trackpense", Context.MODE_PRIVATE).getString("profile_name", "") ?: "")
@@ -463,7 +464,7 @@ object WorkbookSync {
                     ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (Original)","Current Value (Original)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot","Currency"))
                     writeAssets(assetsSheet, dao.allAssets(), conflictIds)
                     writeDebts(book.getSheet("Debts"), dao.allDebts())
-                    writeInvestmentValuations(book.getSheet("Investment Valuations"), dao.allInvestmentValuations(), dao.allInvestments())
+                    writeInvestmentValuations(book.getSheet("Investment Valuations"), investmentValuationsMaster, investmentsMaster)
                     writeDebtValuations(book.getSheet("Debt History"), dao.allDebtValuations(), dao.allDebts())
                     applyWorkbookStyling(book, defaultCurrency)
 
@@ -555,7 +556,7 @@ object WorkbookSync {
 
     private fun createTemplate(book: Workbook) {
         val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
-            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Investment Valuations","Debt History")
+            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Investment Portfolio","Investment Valuations","Debt History")
         names.forEach { book.createSheet(it) }
         ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
@@ -574,7 +575,7 @@ object WorkbookSync {
 
     private fun ensureSheets(book: Workbook) {
         val names = listOf("Start Here","Dashboard","Accounts","Transactions","Transfers","Investments","Debts",
-            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets","Investment Valuations","Debt History")
+            "Monthly Tracking","Yearly Tracking","Yearly Report","Category Analysis","Net Worth","Recurring","Assets","Investment Portfolio","Investment Valuations","Debt History")
         names.forEach { if (book.getSheet(it) == null) book.createSheet(it) }
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency"))
@@ -924,6 +925,47 @@ object WorkbookSync {
         }
     }
 
+    private suspend fun calculatedInvestmentAmounts(
+        context: Context,
+        holding: InvestmentEntity,
+        holdings: List<InvestmentEntity>,
+        valuations: List<InvestmentValuationEntity>,
+        transactions: List<TransactionEntity>
+    ): Pair<Double?, Double?> {
+        val categoryIsUnique = holdings.count { it.category.equals(holding.category, true) } == 1
+        val entries = transactions.filter { item ->
+            item.transactionType == "investment" && (
+                item.investmentId == holding.investmentId ||
+                    (item.investmentId == null && (item.category.equals(holding.name, true) ||
+                        (categoryIsUnique && item.category.equals(holding.category, true))))
+            )
+        }
+        val convertedEntries = mutableMapOf<String, Double>()
+        for (entry in entries) {
+            val amount = convertAmount(context, entry.amount, entry.currency, holding.currency, entry.transactionDate)
+                ?: return null to null
+            convertedEntries[entry.transactionId] = amount
+        }
+        val latest = valuations.filter { it.investmentId == holding.investmentId }
+            .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
+        val invested = holding.initialInvestedAmount + entries.sumOf { convertedEntries[it.transactionId] ?: 0.0 }
+        val current = if (latest != null) {
+            // Older app versions wrote INR as the default valuation currency even for
+            // foreign-currency holdings. In that case the holding currency is authoritative.
+            val valuationCurrency = if (latest.currency == "INR" && holding.currency != "INR") holding.currency else latest.currency
+            val baseValue = convertAmount(context, latest.value, valuationCurrency, holding.currency, latest.asOnDate)
+                ?: return null to null
+            val addedAfter = entries.filter { entry ->
+                entry.transactionDate > latest.asOnDate ||
+                    (entry.transactionDate == latest.asOnDate && entry.createdAt > latest.createdAt)
+            }.sumOf { convertedEntries[it.transactionId] ?: 0.0 }
+            baseValue + addedAfter
+        } else if (holding.currentValue > 0.0) {
+            holding.currentValue + entries.sumOf { convertedEntries[it.transactionId] ?: 0.0 }
+        } else invested
+        return invested to current
+    }
+
     private suspend fun convertAmount(context: Context, amount: Double, from: String, to: String, date: String): Double? {
         if (from == to) return amount
         return runCatching { amount * CurrencyRates.fetch(context, date, from, to) }
@@ -1031,7 +1073,7 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private suspend fun writeNetWorth(context: Context, sheet: Sheet, accounts: List<AccountEntity>, accountBalances: Map<String, Double>, assets: List<AssetEntity>, investments: List<InvestmentEntity>, debts: List<DebtEntity>, defaultCurrency: String) {
+    private suspend fun writeNetWorth(context: Context, sheet: Sheet, accounts: List<AccountEntity>, accountBalances: Map<String, Double>, assets: List<AssetEntity>, investments: List<InvestmentEntity>, investmentValuations: List<InvestmentValuationEntity>, transactions: List<TransactionEntity>, debts: List<DebtEntity>, defaultCurrency: String) {
         val rows = mutableListOf<List<Any>>()
         val today = LocalDate.now().toString()
         accounts.forEach { item ->
@@ -1043,7 +1085,8 @@ object WorkbookSync {
             rows.add(listOf(item.name, item.category, reportValue(value), item.notes, defaultCurrency))
         }
         investments.forEach { item ->
-            val value = convertAmount(context, item.currentValue, item.currency, defaultCurrency, today)
+            val (_, current) = calculatedInvestmentAmounts(context, item, investments, investmentValuations, transactions)
+            val value = current?.let { convertAmount(context, it, item.currency, defaultCurrency, today) }
             rows.add(listOf(item.name, "Investment · ${item.category}", reportValue(value), item.platform, defaultCurrency))
         }
         debts.forEach { item ->
@@ -1064,14 +1107,17 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private suspend fun writeDashboard(context: Context, sheet: Sheet, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, accountBalances: Map<String, Double>, assets: List<AssetEntity>, investments: List<InvestmentEntity>, debts: List<DebtEntity>, defaultCurrency: String) {
+    private suspend fun writeDashboard(context: Context, sheet: Sheet, transactions: List<TransactionEntity>, accounts: List<AccountEntity>, accountBalances: Map<String, Double>, assets: List<AssetEntity>, investments: List<InvestmentEntity>, investmentValuations: List<InvestmentValuationEntity>, debts: List<DebtEntity>, defaultCurrency: String) {
         val income = convertedTotal(context, transactions.filter { it.transactionType == "income" }, defaultCurrency)
         val expenses = convertedTotal(context, transactions.filter { it.transactionType == "expense" }, defaultCurrency)
         val investmentFlows = convertedTotal(context, transactions.filter { it.transactionType == "investment" }, defaultCurrency)
         val today = LocalDate.now().toString()
         val accountValues = accounts.map { convertAmount(context, accountBalances[it.accountId] ?: it.openingBalance, it.currency, defaultCurrency, today) }
         val assetValues = assets.map { convertAmount(context, it.currentValue, it.currency, defaultCurrency, today) }
-        val investmentValues = investments.map { convertAmount(context, it.currentValue, it.currency, defaultCurrency, today) }
+        val investmentValues = investments.map { item ->
+            val (_, current) = calculatedInvestmentAmounts(context, item, investments, investmentValuations, transactions)
+            current?.let { convertAmount(context, it, item.currency, defaultCurrency, today) }
+        }
         val debtValues = debts.map { convertAmount(context, it.outstandingAmount, it.currency, defaultCurrency, today) }
         val investmentValue = if (investmentValues.all { it != null }) investmentValues.filterNotNull().sum() else null
         val netWorth = if (accountValues.all { it != null } && assetValues.all { it != null } && investmentValue != null && debtValues.all { it != null })
@@ -1125,15 +1171,29 @@ object WorkbookSync {
         }
     }
 
-    private fun writeInvestmentPortfolio(sheet: Sheet, items: List<InvestmentEntity>) {
+    private suspend fun writeInvestmentPortfolio(
+        context: Context,
+        sheet: Sheet,
+        items: List<InvestmentEntity>,
+        valuations: List<InvestmentValuationEntity>,
+        transactions: List<TransactionEntity>,
+        defaultCurrency: String
+    ) {
         val existing = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row -> row.string(7).takeIf { it.isNotBlank() }?.let { existing[it] = row } }
+        val today = LocalDate.now().toString()
         items.forEach { item ->
             val row = existing[item.investmentId] ?: sheet.createRow(nextRow(sheet))
+            val (invested, current) = calculatedInvestmentAmounts(context, item, items, valuations, transactions)
+            val investedDefault = invested?.let { convertAmount(context, it, item.currency, defaultCurrency, today) }
+            val currentDefault = current?.let { convertAmount(context, it, item.currency, defaultCurrency, today) }
             row.text(0, item.name); row.text(1, item.category); row.text(2, item.platform); row.text(3, item.purchaseDate)
-            row.num(4, item.initialInvestedAmount); row.num(5, item.currentValue); row.text(6, item.currency)
+            row.num(4, invested ?: item.initialInvestedAmount); row.num(5, current ?: item.currentValue); row.text(6, item.currency)
             row.text(7, item.investmentId); row.text(8, item.updatedAt)
-            row.text(9, hash(listOf(item.name, item.category, item.platform, item.purchaseDate, item.initialInvestedAmount.toString(), item.currentValue.toString(), item.currency)))
+            row.text(9, hash(listOf(item.name, item.category, item.platform, item.purchaseDate, (invested ?: item.initialInvestedAmount).toString(), (current ?: item.currentValue).toString(), item.currency)))
+            row.cell(10).setCellValue(investedDefault ?: "Rate unavailable")
+            row.cell(11).setCellValue(currentDefault ?: "Rate unavailable")
+            row.text(12, defaultCurrency)
         }
     }
 
