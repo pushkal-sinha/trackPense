@@ -302,6 +302,7 @@ object WorkbookSync {
                                 accountId = localAccounts.values.firstOrNull { it.accountName == from }?.accountId ?: "default",
                                 accountName = from, category = row.string(5).ifBlank { "Transfer" },
                                 notes = "To: $to · " + row.string(6), referenceNumber = row.string(5),
+                                isRecurring = old?.isRecurring ?: false, recurrenceRule = old?.recurrenceRule.orEmpty(),
                                 source = "workbook", synced = true
                             )
                             dao.insertTransaction(item)
@@ -613,6 +614,7 @@ object WorkbookSync {
                                 accountName = row.string(4).ifBlank { "Cash" },
                                 category = name.ifBlank { "Investment" }, investmentId = row.string(14).ifBlank { old?.investmentId },
                                 merchantOrPayee = name, notes = row.string(10),
+                                isRecurring = old?.isRecurring ?: false, recurrenceRule = old?.recurrenceRule.orEmpty(),
                                 source = "workbook", synced = true
                             )
                             dao.insertTransaction(item)
