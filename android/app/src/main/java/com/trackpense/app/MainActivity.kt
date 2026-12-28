@@ -291,6 +291,7 @@ class MainActivity : ComponentActivity() {
                 workbookFileUri = uri
                 workbookFolderUri = null
                 preferences.edit().remove("workbook_folder_uri").putString("workbook_file_uri", uri.toString()).apply()
+                preferences.edit().putBoolean("skip_setup_for_existing_workbook", true).apply()
                 workbookStatus = "Existing workbook selected. Importing your data…"
                 queueWorkbookSync()
             }
@@ -302,6 +303,7 @@ class MainActivity : ComponentActivity() {
                 workbookFolderUri = uri
                 workbookFileUri = null
                 getSharedPreferences("trackpense", MODE_PRIVATE).edit()
+                    .putBoolean("skip_setup_for_existing_workbook", false)
                     .remove("workbook_file_uri").putString("workbook_folder_uri", uri.toString()).apply()
                 workbookStatus = "Folder selected. Preparing workbook…"
                 queueWorkbookSync()
@@ -530,8 +532,12 @@ private fun TrackPenseApp(
 
     suspend fun refreshAccounts() { accounts = dao.allAccounts() }
     LaunchedEffect(Unit) { refreshAccounts() }
+    val setupPreferences = LocalContext.current.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE)
     LaunchedEffect(workbookStatus, profileName) {
-        if (profileName.isBlank() && (workbookStatus.startsWith("Workbook updated") || workbookStatus.startsWith("Choose a folder"))) showSetupWizard = true
+        val importingExistingWorkbook = setupPreferences.getBoolean("skip_setup_for_existing_workbook", false)
+        if (!importingExistingWorkbook && profileName.isBlank() && workbookStatus.startsWith("Workbook updated")) {
+            showSetupWizard = true
+        }
     }
 
     val currencyContext = LocalContext.current
@@ -752,6 +758,7 @@ private fun TrackPenseApp(
                                     dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, stamp))
                                     dao.deleteTransaction(t.transactionId)
                                 }
+                                dao.recordDeletedInvestment(DeletedInvestmentEntity(holding.investmentId, stamp))
                                 dao.deleteInvestmentValuations(holding.investmentId)
                                 dao.deleteInvestment(holding.investmentId)
                                 onDataChanged()
