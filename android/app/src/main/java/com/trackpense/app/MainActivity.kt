@@ -3194,7 +3194,7 @@ private fun SetupWizard(
     onComplete: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var step by remember { mutableIntStateOf(0) }
+    var step by remember { mutableIntStateOf(if (workbookStatus.startsWith("Choose a folder")) 0 else 1) }
     var name by remember { mutableStateOf(initialName) }
     var accountName by remember { mutableStateOf("") }
     var bank by remember { mutableStateOf("") }
