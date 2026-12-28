@@ -410,8 +410,8 @@ object WorkbookSync {
                     writeAccounts(accountSheet, accounts, accountBalances, conflictIds)
                     writeTransactions(context, transactionSheet, transactions, conflictIds, defaultCurrency)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
-                    writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, investmentsMaster, investmentValuationsMaster, conflictIds)
-                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID","Currency"))
+                    writeInvestments(context, book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, investmentsMaster, investmentValuationsMaster, transactions, defaultCurrency, conflictIds)
+                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID","Currency","Converted Contribution ($defaultCurrency)","Invested (Default Currency)","Current Value (Default Currency)","Reporting Currency"))
                     val portfolioSheet = book.getSheet("Investment Portfolio") ?: book.createSheet("Investment Portfolio")
                     ensureHeader(portfolioSheet, 2, listOf("Investment / Fund","Type","Platform","Purchase Date","Initial Invested (Original)","Current Value (Original)","Currency","TrackPense ID","Updated At","Snapshot","Invested (Default Currency)","Current Value (Default Currency)","Reporting Currency"))
                     writeInvestmentPortfolio(context, portfolioSheet, investmentsMaster, investmentValuationsMaster, transactions, defaultCurrency)
@@ -746,7 +746,7 @@ object WorkbookSync {
 
     private fun applyWorkbookStyling(book: Workbook, defaultCurrency: String) {
         val currencySymbol = runCatching { java.util.Currency.getInstance(defaultCurrency).symbol }.getOrDefault(defaultCurrency)
-        val moneyFormat = "\"$currencySymbol\"#,##0.00;[Red]-\"$currencySymbol\"#,##0.00"
+        val moneyFormat = "#,##0.00;[Red]-#,##0.00"
         val titleStyle = book.createCellStyle().apply {
             setFillForegroundColor(IndexedColors.DARK_BLUE.index)
             setFillPattern(FillPatternType.SOLID_FOREGROUND)
@@ -983,7 +983,7 @@ object WorkbookSync {
 
     private fun reportValue(value: Double?): Any = value ?: "Rate unavailable"
 
-    private fun writeInvestments(sheet: Sheet, items: List<TransactionEntity>, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, conflicts: Set<String>) {
+    private suspend fun writeInvestments(context: Context, sheet: Sheet, items: List<TransactionEntity>, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, transactions: List<TransactionEntity>, defaultCurrency: String, conflicts: Set<String>) {
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { r -> r.string(11).takeIf { it.isNotBlank() }?.let { byId[it] = r } }
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
@@ -992,6 +992,9 @@ object WorkbookSync {
             row.text(4,item.accountName); row.num(5,item.amount); row.num(6,0.0); row.num(7,0.0); row.num(8,0.0)
             row.text(10,item.notes); row.text(11,item.transactionId); row.text(12,item.updatedAt)
             row.text(14,item.investmentId.orEmpty()); row.text(15,item.currency)
+            val convertedContribution = convertAmount(context, item.amount, item.currency, defaultCurrency, item.transactionDate)
+            if (convertedContribution != null) row.num(16, convertedContribution) else row.text(16, "Rate unavailable")
+            row.text(17, ""); row.text(18, ""); row.text(19, defaultCurrency)
             row.text(13,hash(listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
                 row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),row.string(9),row.string(10),row.string(14))))
         }
@@ -1018,6 +1021,13 @@ object WorkbookSync {
             row.text(13, hash(listOf(row.string(0), row.string(1), row.string(2), row.string(3), row.number(5).toString(), row.number(8).toString(), holding.currency)))
             row.text(14, holding.investmentId)
             row.text(15, valuationCurrency)
+            val (invested, current) = calculatedInvestmentAmounts(context, holding, holdings, valuations, transactions)
+            val investedDefault = invested?.let { convertAmount(context, it, holding.currency, defaultCurrency, LocalDate.now().toString()) }
+            val currentDefault = current?.let { convertAmount(context, it, holding.currency, defaultCurrency, LocalDate.now().toString()) }
+            row.text(16, "")
+            if (investedDefault != null) row.num(17, investedDefault) else row.text(17, "Rate unavailable")
+            if (currentDefault != null) row.num(18, currentDefault) else row.text(18, "Rate unavailable")
+            row.text(19, defaultCurrency)
         }
     }
 
