@@ -3267,7 +3267,7 @@ private fun SetupWizard(
                         if (message.isNotBlank()) Text(message, color = Green, style = MaterialTheme.typography.bodySmall)
                     }
                     3 -> {
-                        Text("Add investments you already hold.", You can skip this if you want to start later.")
+                        Text("Add investments you already hold. You can skip this if you want to start later.")
                         OutlinedTextField(investmentName, { investmentName = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(investmentCategory, { investmentCategory = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         CurrencyField(investmentCurrency, { investmentCurrency = it })
