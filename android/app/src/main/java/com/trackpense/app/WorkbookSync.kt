@@ -407,16 +407,16 @@ object WorkbookSync {
                     writeTransactions(transactionSheet, transactions, conflictIds)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
-                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
-                    ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
-                    ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (₹)","Recorded At"))
-                    ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (₹)","Recorded At"))
-                    ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
+                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
+                    ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (Original)","Outstanding (Original)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
+                    ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (Original)","Recorded At","Currency"))
+                    ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (Original)","Recorded At","Currency"))
+                    ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (Default Currency)","Expenses (Default Currency)","Investments (Default Currency)","Net Savings (Default Currency)"))
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
-                    ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Annual Spend (₹)","Share of Expenses","Monthly Average (₹)","Notes / Budget (₹)"))
-                    ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
-                    ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
+                    ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Annual Spend (Default Currency)","Share of Expenses","Monthly Average (Default Currency)","Notes / Budget (Default Currency)"))
+                    ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (Original)","Notes","Currency"))
+                    ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
                     writeMonthlyTracking(book.getSheet("Monthly Tracking"), transactions)
                     writeYearlyTracking(book.getSheet("Yearly Tracking"), transactions)
@@ -431,7 +431,7 @@ object WorkbookSync {
                     profileDataRow.createCell(1).setCellValue(context.getSharedPreferences("trackpense", Context.MODE_PRIVATE).getString("profile_name", "") ?: "")
                     // A separate Assets tab is added without changing the existing report tabs.
                     val assetsSheet = book.getSheet("Assets") ?: book.createSheet("Assets")
-                    ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (₹)","Current Value (₹)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot"))
+                    ensureHeader(assetsSheet, 2, listOf("Name","Category","Purchase Date","Purchase Value (Original)","Current Value (Original)","Ownership","Location","Notes","TrackPense ID","Updated At","Snapshot","Currency"))
                     writeAssets(assetsSheet, dao.allAssets(), conflictIds)
                     writeDebts(book.getSheet("Debts"), dao.allDebts())
                     writeInvestmentValuations(book.getSheet("Investment Valuations"), dao.allInvestmentValuations(), dao.allInvestments())
@@ -891,7 +891,7 @@ object WorkbookSync {
             row.text(0,item.transactionDate); row.text(1,item.category); row.text(2,"Contribution")
             row.text(4,item.accountName); row.num(5,item.amount); row.num(6,0.0); row.num(7,0.0); row.num(8,0.0)
             row.text(10,item.notes); row.text(11,item.transactionId); row.text(12,item.updatedAt)
-            row.text(14,item.investmentId.orEmpty())
+            row.text(14,item.investmentId.orEmpty()); row.text(15,item.currency)
             row.text(13,hash(listOf(row.string(0),row.string(1),row.string(2),row.string(3),row.string(4),
                 row.number(5).toString(),row.number(6).toString(),row.string(7),row.number(8).toString(),row.string(9),row.string(10),row.string(14))))
         }
@@ -903,7 +903,7 @@ object WorkbookSync {
         items.filterNot { it.transactionId in conflicts }.forEach { item ->
             val row = byId[item.transactionId] ?: sheet.createRow(nextRow(sheet))
             val target = Regex("To:\\s*(.*?)\\s*(?:·|$)").find(item.notes)?.groupValues?.getOrNull(1).orEmpty()
-            row.text(0,item.transactionDate); row.text(1,item.accountName); row.text(2,target); row.num(3,item.amount)
+            row.text(0,item.transactionDate); row.text(1,item.accountName); row.text(2,target); row.num(3,item.amount); row.text(10,item.currency)
             row.text(5,item.category); row.text(6,item.notes.substringAfter(" · ", item.notes)); row.text(7,item.transactionId); row.text(8,item.updatedAt)
             row.text(9,hash(listOf(item.transactionDate,item.accountName,target,item.amount.toString(),"",item.category,row.string(6))))
         }
@@ -1002,7 +1002,7 @@ object WorkbookSync {
     private fun writeRecurring(sheet: Sheet, items: List<RecurringTransactionEntity>) {
         val rows = items.map { item ->
             listOf(
-                item.notes.ifBlank { item.category }, item.category, item.amount,
+                item.notes.ifBlank { item.category }, item.category, item.amount, item.currency,
                 "Monthly · day ${item.recurrenceDay}", item.nextDueDate, item.accountName,
                 "${item.transactionType} · ${if (item.isActive) "Active" else "Paused"}"
             )
@@ -1081,7 +1081,7 @@ object WorkbookSync {
         items.sortedBy { it.asOnDate }.forEach { item ->
             val key = item.investmentId + "|" + item.asOnDate
             val row = existing[key] ?: sheet.createRow(nextRow(sheet)).also { existing[key] = it }
-            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty()); row.num(3, item.value); row.text(4, item.createdAt)
+            row.text(0, item.asOnDate); row.text(1, item.investmentId); row.text(2, names[item.investmentId].orEmpty()); row.num(3, item.value); row.text(4, item.createdAt); row.text(5, holdings.firstOrNull { it.investmentId == item.investmentId }?.currency ?: "INR")
         }
     }
 
@@ -1092,7 +1092,7 @@ object WorkbookSync {
         items.sortedBy { it.asOnDate }.forEach { item ->
             val key = item.debtId + "|" + item.asOnDate
             val row = existing[key] ?: sheet.createRow(nextRow(sheet)).also { existing[key] = it }
-            row.text(0, item.asOnDate); row.text(1, item.debtId); row.text(2, details[item.debtId]?.title.orEmpty()); row.text(3, details[item.debtId]?.direction.orEmpty()); row.num(4, item.outstandingAmount); row.text(5, item.createdAt)
+            row.text(0, item.asOnDate); row.text(1, item.debtId); row.text(2, details[item.debtId]?.title.orEmpty()); row.text(3, details[item.debtId]?.direction.orEmpty()); row.num(4, item.outstandingAmount); row.text(5, item.createdAt); row.text(6, details[item.debtId]?.currency ?: "INR")
         }
     }
 
@@ -1103,8 +1103,8 @@ object WorkbookSync {
             val row = byId[item.assetId] ?: sheet.createRow(nextRow(sheet))
             row.text(0,item.name); row.text(1,item.category); row.text(2,item.purchaseDate); row.num(3,item.purchaseValue)
             row.num(4,item.currentValue); row.text(5,item.ownership); row.text(6,item.location); row.text(7,item.notes)
-            row.text(8,item.assetId); row.text(9,item.updatedAt)
-            row.text(10,hash(listOf(item.name,item.category,item.purchaseDate,item.purchaseValue.toString(),item.currentValue.toString(),item.ownership,item.location,item.notes)))
+            row.text(8,item.assetId); row.text(9,item.updatedAt); row.text(11,item.currency)
+            row.text(10,hash(listOf(item.name,item.category,item.purchaseDate,item.purchaseValue.toString(),item.currentValue.toString(),item.ownership,item.location,item.notes,item.currency)))
         }
     }
 
