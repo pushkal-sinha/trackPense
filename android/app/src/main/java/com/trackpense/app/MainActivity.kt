@@ -1392,8 +1392,16 @@ private fun HomeScreen(
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("Investments", money.format(investments), Icons.Default.TrendingUp, Gold, Modifier.weight(1f))
-                    MetricCard("Transactions", transactions.size.toString(), Icons.Default.ReceiptLong, Green, Modifier.weight(1f))
+                    MetricCard(
+                        "Expenses · This month",
+                        if (expenseVisible) money.format(currentMonthExpenses) else "₹ ••••••",
+                        Icons.Default.ReceiptLong, Red, Modifier.weight(1f)
+                    )
+                    MetricCard(
+                        "Transactions",
+                        if (expenseVisible) transactions.size.toString() else "••••",
+                        Icons.Default.ReceiptLong, Green, Modifier.weight(1f)
+                    )
                 }
             }
             item {
@@ -1420,7 +1428,6 @@ private fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("What would you like to display?", color = Muted, style = MaterialTheme.typography.bodySmall)
                     listOf(
-                        "expenses" to "Total expenses this month",
                         "income_expenses" to "Total income and expenses",
                         "combined" to "Combined account balance",
                         "account" to "Balance of one account"
