@@ -759,7 +759,7 @@ private fun TrackPenseApp(
                                     onDataChanged()
                                 }
                             }
-                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
+                            AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, investmentValuations, debtValuations)
                              AppTab.CURRENCY_RATES -> CurrencyConverterScreen(Modifier)
                             AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, appLockEnabled, onAppLockChange, profileName, defaultCurrency, onDefaultCurrencyChange, rateStatus, onFetchRates, onResetAppData = {
                                 resetSetupInProgress = true
@@ -2290,7 +2290,27 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, income: Double, expenses: Double, investments: Double, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>) {
+private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>) {
+    val context = LocalContext.current
+    val defaultCurrency = remember { context.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE).getString("default_currency", "INR") ?: "INR" }
+    var convertedAmounts by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var unavailableIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(transactions, defaultCurrency) {
+        val converted = mutableMapOf<String, Double>()
+        val unavailable = mutableSetOf<String>()
+        transactions.forEach { transaction ->
+            val value = if (transaction.currency == defaultCurrency) transaction.amount else runCatching {
+                transaction.amount * CurrencyRates.fetch(context, transaction.transactionDate, transaction.currency, defaultCurrency)
+            }.getOrNull()?.takeIf { it.isFinite() }
+            if (value == null) unavailable.add(transaction.transactionId) else converted[transaction.transactionId] = value
+        }
+        convertedAmounts = converted
+        unavailableIds = unavailable
+    }
+    fun amountOf(transaction: TransactionEntity): Double? = convertedAmounts[transaction.transactionId]
+    fun totalOf(items: List<TransactionEntity>): Double? =
+        if (items.any { it.transactionId in unavailableIds }) null else items.sumOf { convertedAmounts[it.transactionId] ?: 0.0 }
+    val money = remember(defaultCurrency) { moneyFormat(defaultCurrency) }
     val today = LocalDate.now()
     val recordedYears = transactions.mapNotNull { runCatching { LocalDate.parse(it.transactionDate.take(10)).year }.getOrNull() }.distinct().sortedDescending()
     val years = (recordedYears + today.year).distinct().sortedDescending()
@@ -2314,16 +2334,19 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             else -> true
         }
     }
-    val periodIncome = periodTransactions.filter { it.transactionType == "income" }.sumOf { it.amount }
-    val periodExpenses = periodTransactions.filter { it.transactionType == "expense" }.sumOf { it.amount }
-    val periodInvestments = periodTransactions.filter { it.transactionType == "investment" }.sumOf { it.amount }
+    val periodIncomeItems = periodTransactions.filter { it.transactionType == "income" }
+    val periodExpenseItems = periodTransactions.filter { it.transactionType == "expense" }
+    val periodInvestmentItems = periodTransactions.filter { it.transactionType == "investment" }
+    val periodIncome = totalOf(periodIncomeItems)
+    val periodExpenses = totalOf(periodExpenseItems)
+    val periodInvestments = totalOf(periodInvestmentItems)
     // Investments are allocations of savings, not day-to-day expenses.
     // Keep the savings calculation identical at Overall, Yearly and Monthly levels.
-    val netSavings = periodIncome - periodExpenses
-    val savingsRate = if (periodIncome > 0.0) netSavings / periodIncome * 100.0 else 0.0
+    val netSavings = if (periodIncome != null && periodExpenses != null) periodIncome - periodExpenses else null
+    val savingsRate = if (periodIncome != null && periodExpenses != null && periodIncome > 0.0) netSavings!! / periodIncome * 100.0 else 0.0
     val categoryGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { it.category.ifBlank { "Other" } }
-        .mapValues { entry -> entry.value.sumOf { it.amount } }
+         .mapValues { entry -> totalOf(entry.value) }
         .toList().sortedByDescending { it.second }.take(6)
     val accountGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { it.accountName.ifBlank { "Cash" } }
@@ -2335,8 +2358,8 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             val prefix = "%04d-%02d".format(selectedYear, month)
             val data = transactions.filter { it.transactionDate.startsWith(prefix) }
             Triple(Month.of(month).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                data.filter { it.transactionType == "income" }.sumOf { it.amount },
-                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+                data.filter { it.transactionType == "income" }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 },
+                data.filter { it.transactionType == "expense" }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 })
         }
         "Monthly" -> (0..4).map { week ->
             val startDay = week * 7 + 1
@@ -2345,23 +2368,23 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 val day = runCatching { LocalDate.parse(item.transactionDate.take(10)).dayOfMonth }.getOrNull()
                 day != null && day in startDay..endDay
             }
-            Triple("Week ${week + 1}", data.filter { it.transactionType == "income" }.sumOf { it.amount },
-                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+            Triple("Week ${week + 1}", data.filter { it.transactionType == "income" }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 },
+                data.filter { it.transactionType == "expense" }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 })
         }
         else -> years.take(6).reversed().map { year ->
             val data = transactions.filter { it.transactionDate.startsWith(year.toString()) }
-            Triple(year.toString(), data.filter { it.transactionType == "income" }.sumOf { it.amount },
-                data.filter { it.transactionType == "expense" }.sumOf { it.amount })
+            Triple(year.toString(), data.filter { it.transactionType == "income" }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 },
+                data.filter { it.transactionType == "expense" }.sumOf { convertedAmounts[it.transactionId] ?: 0.0 })
         }
     }
     val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third, abs(it.second - it.third)) }?.coerceAtLeast(1.0) ?: 1.0
-    val totalCategorySpend = categoryGroups.sumOf { it.second }.coerceAtLeast(1.0)
+    val totalCategorySpend = categoryGroups.mapNotNull { it.second }.sum().coerceAtLeast(1.0)
     val averageMonthlySpend = when (level) {
-        "Monthly" -> periodExpenses
-        "Yearly" -> periodExpenses / 12.0
+        "Monthly" -> periodExpenses ?: 0.0
+        "Yearly" -> (periodExpenses ?: 0.0) / 12.0
         else -> {
             val count = years.size.coerceAtLeast(1)
-            periodExpenses / count
+            (periodExpenses ?: 0.0) / count
         }
     }
     val periodLabel = when (level) {
@@ -2369,10 +2392,9 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         "Monthly" -> "${months[selectedMonth - 1].second} $selectedYear"
         else -> "All recorded time"
     }
-    val money = moneyFormat()
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        item { PageHeader("Analytics", "Explore your finances by time period") }
+        item { PageHeader("Analytics", "All amounts in $defaultCurrency · converted using transaction-date rates") }
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("Overall", "Yearly", "Monthly").forEachIndexed { index, option ->
@@ -2412,13 +2434,13 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
                 Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("NET SAVINGS", color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Text(money.format(netSavings), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(netSavings?.let { money.format(it) } ?: "Rate unavailable", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text(periodLabel + " · Income minus expenses; investments shown separately", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(color = Color.White.copy(alpha = .2f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("SAVINGS RATE", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
-                            Text(if (periodIncome > 0.0) String.format(Locale.getDefault(), "%.1f%%", savingsRate) else "—", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(if (periodIncome != null && periodIncome > 0.0) String.format(Locale.getDefault(), "%.1f%%", savingsRate) else "—", color = Color.White, fontWeight = FontWeight.SemiBold)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("TRANSACTIONS", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
@@ -2430,11 +2452,11 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("Income", money.format(periodIncome), Icons.Default.ArrowDownward, Green, Modifier.weight(1f))
-                MetricCard("Expenses", money.format(periodExpenses), Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
+                MetricCard("Income", periodIncome?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.ArrowDownward, Green, Modifier.weight(1f))
+                MetricCard("Expenses", periodExpenses?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
             }
         }
-        item { MetricCard("Investments", money.format(periodInvestments), Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
+        item { MetricCard("Investments", periodInvestments?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.TrendingUp, Gold, Modifier.fillMaxWidth()) }
         item {
             AnalyticsCard(title = "Income vs expenses", subtitle = when (level) {
                 "Yearly" -> "Monthly breakdown · $selectedYear"
@@ -2473,10 +2495,10 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                            Text(money.format(amount), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                            Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                         }
                         Box(Modifier.fillMaxWidth().height(8.dp).background(Sage, CircleShape)) {
-                            Box(Modifier.fillMaxWidth((amount / totalCategorySpend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
+                            Box(Modifier.fillMaxWidth(((amount ?: 0.0) / totalCategorySpend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
                         }
                     }
                 }
@@ -2488,7 +2510,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 else accountGroups.forEach { (account, amount) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(account, Modifier.weight(1f))
-                        Text(money.format(amount), fontWeight = FontWeight.SemiBold)
+                        Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -2509,9 +2531,9 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
         item {
             AnalyticsCard(title = "Quick insights", subtitle = periodLabel) {
-                InsightLine("Average monthly expenses", money.format(averageMonthlySpend))
+                InsightLine("Average monthly expenses", if (periodExpenses == null) "Rate unavailable" else money.format(averageMonthlySpend))
                 InsightLine("Highest spending category", categoryGroups.firstOrNull()?.first ?: "Not enough data")
-                InsightLine("Investment contributions", money.format(periodInvestments))
+                InsightLine("Investment contributions", periodInvestments?.let { money.format(it) } ?: "Rate unavailable")
                 InsightLine("Transfers", "Excluded from income and expenses")
             }
         }
