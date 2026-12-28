@@ -1441,7 +1441,23 @@ private fun HomeScreen(
     val selectedBalance = selectedAccount?.let { account ->
         if (account.accountId in defaultCurrencyBalanceUnavailable) null else defaultCurrencyAccountBalances[account.accountId]
     } ?: combinedBalance
-    fun displayAmount(value: Double?): String = value?.let { money.format(it) } ?: "Rate unavailable"
+    fun displayAmount(value: Double?): String {
+        if (value == null) return "Rate unavailable"
+        val symbol = when (defaultCurrency.uppercase()) {
+            "INR" -> "₹"; "USD" -> "$"; "EUR" -> "€"; "GBP" -> "£"
+            "JPY", "CNY" -> "¥"; "KRW" -> "₩"; "RUB" -> "₽"; "TRY" -> "₺"
+            "THB" -> "฿"; "VND" -> "₫"; "PHP" -> "₱"; "ILS" -> "₪"
+            "NGN" -> "₦"; "BDT" -> "৳"; "UAH" -> "₴"; "PLN" -> "zł"
+            "AED" -> "د.إ"; "SAR" -> "﷼"
+            else -> runCatching { Currency.getInstance(defaultCurrency).getSymbol(Locale.US) }
+                .getOrDefault(defaultCurrency).let { if (it == defaultCurrency) "$defaultCurrency " else it }
+        }
+        val number = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+            maximumFractionDigits = if (defaultCurrency in setOf("JPY", "KRW", "IDR", "VND")) 0 else 2
+            minimumFractionDigits = if (defaultCurrency in setOf("JPY", "KRW", "IDR", "VND")) 0 else 2
+        }.format(value)
+        return "$symbol$number"
+    }
     val cardTitle = when (cardMode) {
         "combined" -> "COMBINED ACCOUNT BALANCE"
         "account" -> "${(selectedAccount?.accountName ?: "Selected account").uppercase()} BALANCE"
