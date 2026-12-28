@@ -535,10 +535,10 @@ private fun TrackPenseApp(
     val setupPreferences = LocalContext.current.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE)
     LaunchedEffect(workbookStatus, profileName) {
         val importingExistingWorkbook = setupPreferences.getBoolean("skip_setup_for_existing_workbook", false)
-        val workbookReadyForFirstTimeSetup =
-            workbookStatus.startsWith("New workbook created") ||
-            workbookStatus.startsWith("Workbook updated")
-        if (!importingExistingWorkbook && profileName.isBlank() && workbookReadyForFirstTimeSetup) {
+        // First-run onboarding must not depend on a workbook sync finishing. The sync
+        // may already be running (or complete) before this composable starts observing
+        // workbookStatus, which otherwise leaves a fresh install on the home screen.
+        if (!importingExistingWorkbook && profileName.isBlank()) {
             showSetupWizard = true
         }
     }
