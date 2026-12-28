@@ -238,6 +238,7 @@ object WorkbookSync {
                                 transactionId = id,
                                 transactionDate = date,
                                 transactionTime = WorkbookSyncValues.normalizeTime(row.string(24), "12:00") + ":00",
+                                recurrenceRule = row.string(25),
                                 createdAt = old?.createdAt ?: now,
                                 updatedAt = now,
                                 transactionType = typeFromColumns,
@@ -697,7 +698,7 @@ object WorkbookSync {
                     val categoryHeader = book.getSheet("Category Analysis").getRow(2) ?: book.getSheet("Category Analysis").createRow(2)
                     listOf("Category","Annual Spend ($defaultCurrency)","Share of Expenses","Monthly Average ($defaultCurrency)","Notes / Budget ($defaultCurrency)").forEachIndexed { index, label -> categoryHeader.getCell(index)?.setCellValue(label) ?: categoryHeader.createCell(index).setCellValue(label) }
                     val txHeader = transactionSheet.getRow(2) ?: transactionSheet.createRow(2)
-                    listOf("Date","Month","Year","Description","Category","Subcategory","Income (Original)","Expense (Original)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency","Converted Income ($defaultCurrency)","Converted Expense ($defaultCurrency)","Reporting Currency","Transaction Time (HH:mm)").forEachIndexed { index, label -> txHeader.getCell(index)?.setCellValue(label) ?: txHeader.createCell(index).setCellValue(label) }
+                    listOf("Date","Month","Year","Description","Category","Subcategory","Income (Original)","Expense (Original)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency","Converted Income ($defaultCurrency)","Converted Expense ($defaultCurrency)","Reporting Currency","Transaction Time (HH:mm)","Recurring Schedule ID").forEachIndexed { index, label -> txHeader.getCell(index)?.setCellValue(label) ?: txHeader.createCell(index).setCellValue(label) }
                     val transfersHeader = transferSheet.getRow(2) ?: transferSheet.createRow(2)
                     listOf("Date","From Account","To Account","Amount (Original)","Transfer Fee (Original)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot","Currency").forEachIndexed { index, label -> transfersHeader.getCell(index)?.setCellValue(label) ?: transfersHeader.createCell(index).setCellValue(label) }
                     val investmentsHeader = book.getSheet("Investments").getRow(2) ?: book.getSheet("Investments").createRow(2)
@@ -1187,7 +1188,7 @@ object WorkbookSync {
                 row.text(21, ""); row.text(22, "")
             }
             row.text(23, defaultCurrency)
-            row.text(24, item.transactionTime.take(5))
+            row.text(24, item.transactionTime.take(5)); row.text(25, item.recurrenceRule)
             row.text(16,hash(transactionValues(row)))
         }
     }
@@ -1571,9 +1572,9 @@ object WorkbookSync {
         // Preserve the previous snapshot format for existing workbooks until their rows
         // have been rewritten with the canonical Amount column.
         return when {
-            row.string(20).isNotBlank() -> legacyValues + row.number(19).toString() + row.string(20) + row.string(24)
-            row.string(19).isNotBlank() -> legacyValues + row.number(19).toString() + row.string(24)
-            row.string(24).isNotBlank() -> legacyValues + row.string(24)
+            row.string(20).isNotBlank() -> legacyValues + row.number(19).toString() + row.string(20) + if (row.string(24).isNotBlank() || row.string(25).isNotBlank()) listOf(row.string(24), row.string(25)) else emptyList()
+            row.string(19).isNotBlank() -> legacyValues + row.number(19).toString() + if (row.string(24).isNotBlank() || row.string(25).isNotBlank()) listOf(row.string(24), row.string(25)) else emptyList()
+            row.string(24).isNotBlank() || row.string(25).isNotBlank() -> legacyValues + listOf(row.string(24), row.string(25))
             else -> legacyValues
         }
     }
