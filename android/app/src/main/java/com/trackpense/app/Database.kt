@@ -71,6 +71,7 @@ data class AssetEntity(
     val ownership: String = "Self",
     val location: String = "",
     val notes: String = "",
+    val currency: String = "INR",
     val isArchived: Boolean = false,
     val createdAt: String,
     val updatedAt: String
@@ -86,6 +87,7 @@ data class InvestmentEntity(
     val initialInvestedAmount: Double = 0.0,
     val currentValue: Double = 0.0,
     val notes: String = "",
+    val currency: String = "INR",
     val isArchived: Boolean = false,
     val createdAt: String,
     val updatedAt: String
@@ -122,6 +124,7 @@ data class DebtEntity(
     val dueDate: String = "",
     val interestRate: Double = 0.0,
     val notes: String = "",
+    val currency: String = "INR",
     val isClosed: Boolean = false,
     val createdAt: String,
     val updatedAt: String
@@ -262,7 +265,7 @@ interface TrackPenseDao {
 
 @Database(
     entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class, DeletedAccountEntity::class, RecurringTransactionEntity::class],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class TrackPenseDatabase : RoomDatabase() {
@@ -339,6 +342,13 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE transactions ADD COLUMN investmentId TEXT")
             }
         }
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE assets ADD COLUMN currency TEXT NOT NULL DEFAULT 'INR'")
+                database.execSQL("ALTER TABLE investments ADD COLUMN currency TEXT NOT NULL DEFAULT 'INR'")
+                database.execSQL("ALTER TABLE debts ADD COLUMN currency TEXT NOT NULL DEFAULT 'INR'")
+            }
+        }
         @Volatile
         private var INSTANCE: TrackPenseDatabase? = null
 
@@ -348,7 +358,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrackPenseDatabase::class.java,
                     "trackpense.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build().also { INSTANCE = it }
             }
     }
 }
