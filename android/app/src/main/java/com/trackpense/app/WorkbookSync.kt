@@ -939,47 +939,45 @@ object WorkbookSync {
         }
     }
 
-    private fun writeMonthlyTracking(sheet: Sheet, items: List<TransactionEntity>) {
-        val rows = items.filter { it.transactionType != "transfer" }
-            .groupBy { it.transactionDate.take(7) }.toSortedMap().map { (month, entries) ->
-                val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
-                val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
-                val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
-                val label = runCatching {
-                    YearMonth.parse(month).format(DateTimeFormatter.ofPattern("MMMM-yy", Locale.ENGLISH)).uppercase(Locale.ENGLISH)
-                }.getOrDefault(month)
-                listOf(label, income, expenses, investments, income - expenses - investments)
-            }
+    private suspend fun writeMonthlyTracking(context: Context, sheet: Sheet, items: List<TransactionEntity>, defaultCurrency: String) {
+        val rows = items.filter { it.transactionType != "transfer" }.groupBy { it.transactionDate.take(7) }.toSortedMap().map { (month, entries) ->
+            val income = convertedTotal(context, entries.filter { it.transactionType == "income" }, defaultCurrency)
+            val expenses = convertedTotal(context, entries.filter { it.transactionType == "expense" }, defaultCurrency)
+            val investments = convertedTotal(context, entries.filter { it.transactionType == "investment" }, defaultCurrency)
+            val net = if (income != null && expenses != null && investments != null) income - expenses - investments else null
+            val label = runCatching { YearMonth.parse(month).format(DateTimeFormatter.ofPattern("MMMM-yy", Locale.ENGLISH)).uppercase(Locale.ENGLISH) }.getOrDefault(month)
+            listOf(label, reportValue(income), reportValue(expenses), reportValue(investments), reportValue(net))
+        }
         writeTableRows(sheet, rows)
     }
 
-    private fun writeYearlyTracking(sheet: Sheet, items: List<TransactionEntity>) {
-        val rows = items.filter { it.transactionType != "transfer" }
-            .groupBy { it.transactionDate.take(4) }.toSortedMap().map { (year, entries) ->
-                val income = entries.filter { it.transactionType == "income" }.sumOf { it.amount }
-                val expenses = entries.filter { it.transactionType == "expense" }.sumOf { it.amount }
-                val investments = entries.filter { it.transactionType == "investment" }.sumOf { it.amount }
-                listOf(year, income, expenses, investments, income - expenses - investments)
-            }
+    private suspend fun writeYearlyTracking(context: Context, sheet: Sheet, items: List<TransactionEntity>, defaultCurrency: String) {
+        val rows = items.filter { it.transactionType != "transfer" }.groupBy { it.transactionDate.take(4) }.toSortedMap().map { (year, entries) ->
+            val income = convertedTotal(context, entries.filter { it.transactionType == "income" }, defaultCurrency)
+            val expenses = convertedTotal(context, entries.filter { it.transactionType == "expense" }, defaultCurrency)
+            val investments = convertedTotal(context, entries.filter { it.transactionType == "investment" }, defaultCurrency)
+            val net = if (income != null && expenses != null && investments != null) income - expenses - investments else null
+            listOf(year, reportValue(income), reportValue(expenses), reportValue(investments), reportValue(net))
+        }
         writeTableRows(sheet, rows)
     }
 
-    private fun writeYearlyReport(sheet: Sheet, items: List<TransactionEntity>) {
-        val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)
-            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: LocalDate.now().year
+    private suspend fun writeYearlyReport(context: Context, sheet: Sheet, items: List<TransactionEntity>, defaultCurrency: String) {
+        val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: LocalDate.now().year
         val yearItems = items.filter { it.transactionDate.take(4).toIntOrNull() == selectedYear }
-        val income = yearItems.filter { it.transactionType == "income" }.sumOf { it.amount }
-        val expenses = yearItems.filter { it.transactionType == "expense" }.sumOf { it.amount }
-        val investments = yearItems.filter { it.transactionType == "investment" }.sumOf { it.amount }
-        val transfers = yearItems.filter { it.transactionType == "transfer" }.sumOf { it.amount }
+        val income = convertedTotal(context, yearItems.filter { it.transactionType == "income" }, defaultCurrency)
+        val expenses = convertedTotal(context, yearItems.filter { it.transactionType == "expense" }, defaultCurrency)
+        val investments = convertedTotal(context, yearItems.filter { it.transactionType == "investment" }, defaultCurrency)
+        val transfers = convertedTotal(context, yearItems.filter { it.transactionType == "transfer" }, defaultCurrency)
+        val net = if (income != null && expenses != null && investments != null) income - expenses - investments else null
         val rows = listOf(
             listOf("Selected year", selectedYear.toDouble()),
-            listOf("Total Income", income),
-            listOf("Total Expenses", expenses),
-            listOf("Net Savings", income - expenses - investments),
-            listOf("Savings Rate", if (income > 0) (income - expenses - investments) / income else 0.0),
-            listOf("Investment Contributions", investments),
-            listOf("Total Transfers", transfers),
+            listOf("Total Income ($defaultCurrency)", reportValue(income)),
+            listOf("Total Expenses ($defaultCurrency)", reportValue(expenses)),
+            listOf("Net Savings ($defaultCurrency)", reportValue(net)),
+            listOf("Savings Rate", if (income != null && expenses != null && investments != null && income > 0) (net ?: 0.0) / income else "Rate unavailable"),
+            listOf("Investment Contributions ($defaultCurrency)", reportValue(investments)),
+            listOf("Total Transfers ($defaultCurrency)", reportValue(transfers)),
             listOf("Transaction Count", yearItems.size.toDouble()),
             listOf("ANNUAL REVIEW PROMPTS", ""),
             listOf("What were the three largest expense categories?", ""),
@@ -991,25 +989,17 @@ object WorkbookSync {
         writeTableRows(sheet, rows)
     }
 
-    private fun writeCategoryAnalysis(sheet: Sheet, items: List<TransactionEntity>) {
-        val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)
-            ?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: LocalDate.now().year
-        val yearExpenses = items.filter {
-            it.transactionType == "expense" && it.transactionDate.take(4).toIntOrNull() == selectedYear
-        }
-        val totalExpenses = yearExpenses.sumOf { it.amount }
+    private suspend fun writeCategoryAnalysis(context: Context, sheet: Sheet, items: List<TransactionEntity>, defaultCurrency: String) {
+        val selectedYear = sheet.workbook.getSheet("Dashboard")?.getRow(3)?.getCell(1)?.let { runCatching { it.numericCellValue.toInt() }.getOrNull() } ?: LocalDate.now().year
+        val yearExpenses = items.filter { it.transactionType == "expense" && it.transactionDate.take(4).toIntOrNull() == selectedYear }
+        val totals = yearExpenses.groupBy { it.category.ifBlank { "Other" } }.mapValues { (_, entries) -> convertedTotal(context, entries, defaultCurrency) }
+        val totalExpenses = if (totals.values.all { it != null }) totals.values.filterNotNull().sum() else null
         val oldNotes = mutableMapOf<String, String>()
-        for (i in 3..sheet.lastRowNum) {
-            val row = sheet.getRow(i) ?: continue
-            val category = row.string(0)
-            if (category.isNotBlank()) oldNotes[category] = row.string(4)
-        }
-        val rows = yearExpenses.groupBy { it.category.ifBlank { "Other" } }
-            .map { (category, entries) ->
-                val total = entries.sumOf { it.amount }
-                listOf(category, total, if (totalExpenses > 0) total / totalExpenses else 0.0, total / 12.0, oldNotes[category].orEmpty())
-            }
-            .sortedByDescending { it[1] as Double }
+        for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row -> val category = row.string(0); if (category.isNotBlank()) oldNotes[category] = row.string(4) }
+        val rows = totals.map { (category, total) ->
+            val share = if (total != null && totalExpenses != null && totalExpenses > 0) total / totalExpenses else null
+            listOf(category, reportValue(total), share ?: "Rate unavailable", total?.div(12.0) ?: "Rate unavailable", oldNotes[category].orEmpty())
+        }.sortedByDescending { (it[1] as? Double) ?: -1.0 }
         writeTableRows(sheet, rows)
     }
 
