@@ -807,12 +807,12 @@ private fun TrackPenseApp(
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch {
                                     val stamp = LocalDateTime.now().toString()
-                                    val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
+                                    val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp, updated.merchantOrPayee) else null
                                     dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
                                 } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch {
                                 val stamp = LocalDateTime.now().toString()
-                                val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
+                                val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp, updated.merchantOrPayee) else null
                                 dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
                             } })
                             AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, investmentHoldings, onSave = { item -> scope.launch {
@@ -1969,7 +1969,7 @@ private fun ActivityScreen(modifier: Modifier, transactions: List<TransactionEnt
     }
 
     editingTarget?.let { transaction ->
-        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId ->
+        TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { editingTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName ->
             onUpdate(transaction.copy(transactionDate = date, transactionType = type, amount = amount, currency = currency, category = category, merchantOrPayee = if (type == "investment") holdingName else category, investmentId = investmentId, accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId, accountName = account, notes = if (type == "transfer") transferNotes(target, note) else note))
             editingTarget = null
         })
