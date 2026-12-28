@@ -87,6 +87,33 @@ private fun accentColor(name: String): Color = when (name) {
     else -> Color(0xFF245B45)
 }
 
+private fun updateLauncherIcon(context: Context, accentName: String, themeMode: String) {
+    val isDark = when (themeMode) {
+        "Dark" -> true
+        "Light" -> false
+        else -> (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+    val accents = listOf("Green", "Blue", "Purple", "Amber", "Rose")
+    val selectedAlias = ".Launcher${accents.firstOrNull { it.equals(accentName, ignoreCase = true) } ?: "Green"}${if (isDark) "dark" else "light"}"
+    val packageManager = context.packageManager
+    accents.forEach { accent ->
+        listOf("light", "dark").forEach { mode ->
+            val alias = "${context.packageName}.Launcher${accent}${mode}"
+            val state = if (".Launcher${accent}${mode}" == selectedAlias) {
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(context.packageName, alias),
+                state,
+                android.content.pm.PackageManager.DONT_KILL_APP
+            )
+        }
+    }
+}
+
 private val Green @Composable get() = MaterialTheme.colorScheme.primary
 private val GreenDeep = Color(0xFF173F31)
 private val Sage @Composable get() = MaterialTheme.colorScheme.secondaryContainer
@@ -253,6 +280,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        val iconPreferences = getSharedPreferences("trackpense", MODE_PRIVATE)
+        updateLauncherIcon(
+            this,
+            iconPreferences.getString("accent_color", "Green") ?: "Green",
+            iconPreferences.getString("theme_mode", "System") ?: "System"
+        )
         if (appLockEnabled && !appUnlocked) {
             requestDeviceUnlock()
             return
@@ -263,6 +296,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences("trackpense", MODE_PRIVATE)
+        updateLauncherIcon(
+            this,
+            preferences.getString("accent_color", "Green") ?: "Green",
+            preferences.getString("theme_mode", "System") ?: "System"
+        )
         appLockEnabled = preferences.getBoolean("app_lock_enabled", false)
         profileName = preferences.getString("profile_name", "") ?: ""
         appUnlocked = !appLockEnabled
@@ -343,7 +381,7 @@ class MainActivity : ComponentActivity() {
                 if (appLockEnabled && !appUnlocked) {
                     LockScreen(onUnlock = { requestDeviceUnlock() })
                 } else {
-                    TrackPenseApp(dao, themeMode, { themeMode = it; preferences.edit().putString("theme_mode", it).apply() }, accentName, { accentName = it; preferences.edit().putString("accent_color", it).apply() }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
+                    TrackPenseApp(dao, themeMode, { mode -> themeMode = mode; preferences.edit().putString("theme_mode", mode).apply(); updateLauncherIcon(this@MainActivity, accentName, mode) }, accentName, { name -> accentName = name; preferences.edit().putString("accent_color", name).apply(); updateLauncherIcon(this@MainActivity, name, themeMode) }, { queueWorkbookSync() }, workbookStatus, profileName, { name -> profileName = name; preferences.edit().putString("profile_name", name).apply() }, { folderPicker.launch(workbookFolderUri) }, { existingWorkbookPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel")) }, appLockEnabled, { onResetComplete ->
                         resetInProgress = true
                         lifecycleScope.launch {
                             // Wait for any sync already in progress before clearing the database or workbook.
