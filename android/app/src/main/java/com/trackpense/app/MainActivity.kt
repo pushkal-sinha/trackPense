@@ -2067,12 +2067,12 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
         val unavailableIds = mutableSetOf<String>()
         val today = LocalDate.now().toString()
         holdings.forEach { holding ->
-            val categoryIsUnique = holdings.count { it.category.equals(holding.category, true) } == 1
-            val entries = transactions.filter { t -> t.transactionType == "investment" && (
-                t.investmentId == holding.investmentId ||
-                    (t.investmentId == null && (t.category.equals(holding.name, true) ||
-                        (categoryIsUnique && t.category.equals(holding.category, true))))
-            ) }
+            // Match contributions by their explicit holding ID only. Category/name
+            // fallbacks can attach an initial purchase transaction and double-count it.
+            val entries = transactions.filter { t ->
+                t.transactionType.equals("investment", ignoreCase = true) &&
+                    t.investmentId == holding.investmentId
+            }
             val convertedEntries = mutableMapOf<String, Double>()
             entries.forEach { entry ->
                 val amount = if (entry.currency == holding.currency) entry.amount else runCatching {
