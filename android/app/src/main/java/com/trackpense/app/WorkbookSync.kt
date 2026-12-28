@@ -452,9 +452,11 @@ object WorkbookSync {
                         }
                         val investmentId = row.string(8).ifBlank { null }
                         val stamp = row.string(11)
+                        val startDate = row.date(13).ifBlank { nextDate }
+                        val targetAccount = row.string(14)
                         val snapshotValues = listOf(type, amount.toString(), row.string(3).ifBlank { "INR" },
-                            row.string(6).ifBlank { "Cash" }, category, name, nextDate, day.toString(),
-                            active.toString(), investmentId.orEmpty(), row.string(9))
+                            row.string(6).ifBlank { "Cash" }, category, name, startDate, nextDate, day.toString(),
+                            active.toString(), targetAccount, investmentId.orEmpty(), row.string(9))
                         val currentHash = hash(snapshotValues)
                         val snapshot = row.string(12)
                         if (row.string(10).isBlank()) {
@@ -472,8 +474,8 @@ object WorkbookSync {
                                 currency = row.string(3).ifBlank { "INR" },
                                 accountId = localAccounts.values.firstOrNull { it.accountName.equals(row.string(6), true) }?.accountId ?: "default",
                                 accountName = row.string(6).ifBlank { "Cash" }, category = category.ifBlank { "Other" },
-                                notes = name, startDate = nextDate, nextDueDate = nextDate, recurrenceDay = day,
-                                investmentId = investmentId, investmentName = row.string(9),
+                                notes = name, startDate = row.date(13).ifBlank { nextDate }, nextDueDate = nextDate, recurrenceDay = day,
+                                targetAccount = row.string(14), investmentId = investmentId, investmentName = row.string(9),
                                 isActive = active, createdAt = old?.createdAt ?: now, updatedAt = now
                             )
                             dao.insertRecurringTransaction(item); localRecurring[id] = item
@@ -746,13 +748,13 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
-        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
+        ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type","Currency"))
         ensureHeader(book.getSheet("Monthly Tracking"), 2, listOf("Month","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
         ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income (₹)","Expenses (₹)","Investments (₹)","Net Savings (₹)"))
         ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Expense Total (₹)"))
         ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
-        ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Frequency","Next Date","Account","Notes"))
+        ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account"))
     }
 
     private fun ensureSheets(book: Workbook) {
@@ -1315,7 +1317,7 @@ object WorkbookSync {
     }
 
     private fun writeRecurring(sheet: Sheet, items: List<RecurringTransactionEntity>) {
-        ensureHeader(sheet, 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot"))
+        ensureHeader(sheet, 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account"))
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row ->
             row.string(10).takeIf { it.isNotBlank() }?.let { byId[it] = row }
@@ -1329,9 +1331,11 @@ object WorkbookSync {
             row.text(7, "${item.transactionType} · ${if (item.isActive) "Active" else "Paused"}")
             row.text(8, item.investmentId.orEmpty()); row.text(9, item.investmentName)
             row.text(10, item.recurringId); row.text(11, item.updatedAt)
+            row.text(13, item.startDate); row.text(14, item.targetAccount)
             row.text(12, hash(listOf(item.transactionType, item.amount.toString(), item.currency,
-                item.accountName, item.category, item.notes, item.nextDueDate, item.recurrenceDay.toString(),
-                item.isActive.toString(), item.investmentId.orEmpty(), item.investmentName)))
+                item.accountName, item.category, row.string(0), item.startDate, item.nextDueDate,
+                item.recurrenceDay.toString(), item.isActive.toString(), item.targetAccount,
+                item.investmentId.orEmpty(), item.investmentName)))
         }
     }
 
