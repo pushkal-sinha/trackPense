@@ -191,6 +191,10 @@ class MainActivity : ComponentActivity() {
 
     private fun queueWorkbookSync() {
         if (resetInProgress) return
+        if (appLockEnabled && !appUnlocked) {
+            workbookStatus = "Unlock TrackPense to start workbook sync."
+            return
+        }
         val folder = workbookFolderUri
         val selectedFile = workbookFileUri
         if (folder == null && selectedFile == null) {
@@ -215,7 +219,7 @@ class MainActivity : ComponentActivity() {
                         else WorkbookSync.sync(this@MainActivity, activeFolder!!, dao)
                     workbookStatus = result.fold(
                         onSuccess = { it.message },
-                        onFailure = { "Workbook sync failed: ${it.message ?: "Check workbook access."}" }
+                        onFailure = { error -> describeWorkbookSyncFailure(error) }
                     )
                     if (result.isSuccess) profileName = getSharedPreferences("trackpense", MODE_PRIVATE).getString("profile_name", "") ?: ""
                     if (result.isSuccess && dao.allAccounts().isEmpty()) {
@@ -234,9 +238,25 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    private fun describeWorkbookSyncFailure(error: Throwable): String {
+        Log.e("TrackPense", "Workbook sync failed", error)
+        val details = mutableListOf<String>()
+        val seen = mutableSetOf<Throwable>()
+        var cause: Throwable? = error
+        while (cause != null && seen.add(cause) && details.size < 5) {
+            val message = cause.message?.takeIf { it.isNotBlank() } ?: "No additional details"
+            details += "${cause.javaClass.simpleName}: $message"
+            cause = cause.cause
+        }
+        return "Workbook sync failed: ${details.joinToString(" → ")}"
+    }
+
     override fun onResume() {
         super.onResume()
-        if (appLockEnabled && !appUnlocked) requestDeviceUnlock()
+        if (appLockEnabled && !appUnlocked) {
+            requestDeviceUnlock()
+            return
+        }
         if (workbookFolderUri != null || workbookFileUri != null) queueWorkbookSync()
     }
 
@@ -249,6 +269,9 @@ class MainActivity : ComponentActivity() {
         credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             lockPromptLaunched = false
             appUnlocked = result.resultCode == RESULT_OK
+            if (appUnlocked && (workbookFolderUri != null || workbookFileUri != null)) {
+                queueWorkbookSync()
+            }
         }
         workbookFolderUri = getSharedPreferences("trackpense", MODE_PRIVATE)
             .getString("workbook_folder_uri", null)?.let(Uri::parse)
