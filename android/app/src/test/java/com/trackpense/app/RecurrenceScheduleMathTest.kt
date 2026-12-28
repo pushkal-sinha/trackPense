@@ -30,6 +30,14 @@ class RecurrenceScheduleMathTest {
     }
 
     @Test
+    fun leapDayYearlyScheduleReturnsToFebruaryTwentyNinthWhenPossible() {
+        assertEquals(
+            LocalDate.parse("2028-02-29"),
+            RecurrenceScheduleMath.nextOccurrence(LocalDate.parse("2027-02-28"), "yearly", 29, 2)
+        )
+    }
+
+    @Test
     fun catchUpSkipsPastDatesAndReturnsNextValidOccurrence() {
         assertEquals(
             LocalDate.parse("2027-01-04"),
