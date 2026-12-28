@@ -2016,7 +2016,7 @@ private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) 
             modifier = Modifier.menuAnchor().fillMaxWidth())
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             CurrencyRates.supported.forEach { code ->
-                DropdownMenuItem(text = { Text(code) }, onClick = { onCurrencyChange(code); expanded = false })
+                DropdownMenuItem(text = { Text("${code.code} - ${code.name}") }, onClick = { onCurrencyChange(code.code); expanded = false })
             }
         }
     }
