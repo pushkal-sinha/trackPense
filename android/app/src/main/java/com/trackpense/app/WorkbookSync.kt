@@ -1191,8 +1191,8 @@ object WorkbookSync {
             row.num(4, invested ?: item.initialInvestedAmount); row.num(5, current ?: item.currentValue); row.text(6, item.currency)
             row.text(7, item.investmentId); row.text(8, item.updatedAt)
             row.text(9, hash(listOf(item.name, item.category, item.platform, item.purchaseDate, (invested ?: item.initialInvestedAmount).toString(), (current ?: item.currentValue).toString(), item.currency)))
-            row.cell(10).setCellValue(investedDefault ?: "Rate unavailable")
-            row.cell(11).setCellValue(currentDefault ?: "Rate unavailable")
+            if (investedDefault != null) row.num(10, investedDefault) else row.text(10, "Rate unavailable")
+            if (currentDefault != null) row.num(11, currentDefault) else row.text(11, "Rate unavailable")
             row.text(12, defaultCurrency)
         }
     }
