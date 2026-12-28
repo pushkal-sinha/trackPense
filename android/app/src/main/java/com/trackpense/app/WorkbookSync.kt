@@ -781,7 +781,7 @@ object WorkbookSync {
         }
         val moneyStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
-            setDataFormat(book.createDataFormat().getFormat("\\\"$defaultCurrency\\\" #,##0.00;[Red]-\\\"$defaultCurrency\\\" #,##0.00"))
+            setDataFormat(book.createDataFormat().getFormat("#,##0.00;[Red]-#,##0.00"))
         }
         val moneyAlternateStyle = book.createCellStyle().apply {
             cloneStyleFrom(alternateStyle)
