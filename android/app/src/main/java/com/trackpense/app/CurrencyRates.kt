@@ -48,7 +48,7 @@ object CurrencyRates {
             if (from == to) return@withContext 1.0
             cached(context, date, from, to)?.let { return@withContext it }
             val parsedDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
-            val url = URL("https://api.frankfurter.dev/v1/$parsedDate?base=$from&symbols=$to")
+            val url = URL("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@$parsedDate/v1/currencies/${from.lowercase()}.json")
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 12000
                 readTimeout = 12000
@@ -56,7 +56,7 @@ object CurrencyRates {
             }
             try {
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val rate = JSONObject(body).getJSONObject("rates").getDouble(to)
+                val rate = JSONObject(body).getJSONObject(from.lowercase()).getDouble(to.lowercase())
                 require(rate > 0.0 && rate.isFinite()) { "Invalid exchange rate returned." }
                 prefs(context).edit().putFloat(key(date, from, to), rate.toFloat()).apply()
                 rate
@@ -66,7 +66,7 @@ object CurrencyRates {
     suspend fun refreshLatest(context: Context, base: String): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val symbols = supported.map { it.code }.filter { it != base }.joinToString(",")
-            val url = URL("https://api.frankfurter.dev/v1/latest?base=$base&symbols=$symbols")
+            val url = URL("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${base.lowercase()}.json")
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 12000
                 readTimeout = 12000
@@ -80,7 +80,7 @@ object CurrencyRates {
                 val now = LocalDate.now().toString()
                 for (currency in supported) {
                     if (currency.code == base) editor.putFloat(key(now, base, base), 1f)
-                    else if (rates.has(currency.code)) editor.putFloat(key(now, base, currency.code), rates.getDouble(currency.code).toFloat())
+                    else if (rates.has(currency.code.lowercase())) editor.putFloat(key(now, base, currency.code), rates.getDouble(currency.code.lowercase()).toFloat())
                 }
                 editor.putLong("last_refresh", System.currentTimeMillis()).apply()
                 "Rates updated: $date"
