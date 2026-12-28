@@ -815,7 +815,7 @@ private fun TrackPenseApp(
                                 onDataChanged()
                             } }) { holding, value, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); dao.updateInvestmentValue(holding.investmentId, value, stamp)
-                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)); onDataChanged()
                             } }
                             AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); dao.updateDebtBalance(debt.debtId, amount, amount <= 0.0, stamp)
@@ -1012,7 +1012,7 @@ private fun TrackPenseApp(
                 val stamp = LocalDateTime.now().toString()
                 val holding = InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, currency = currency, createdAt = stamp, updatedAt = stamp)
                 dao.insertInvestment(holding)
-                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = current, createdAt = stamp))
+                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = current, currency = currency, createdAt = stamp))
                 showInvestment = false
                 onDataChanged()
             }
@@ -2026,48 +2026,92 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
 private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntity>, valuations: List<InvestmentValuationEntity>, transactions: List<TransactionEntity>, onAdd: () -> Unit, onDelete: (InvestmentEntity) -> Unit, onUpdate: (InvestmentEntity, Double, String) -> Unit) {
     var selected by remember { mutableStateOf<InvestmentEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<InvestmentEntity?>(null) }
-    // Match a named holding first, then a category only when it identifies one holding.
-    // Opening balances remain separate from recorded contributions.
-    val displayed = holdings.map { holding ->
-        val categoryIsUnique = holdings.count { it.category.equals(holding.category, true) } == 1
-        val entries = transactions.filter { t -> t.transactionType == "investment" && (
-            t.investmentId == holding.investmentId ||
-            (t.investmentId == null && (t.category.equals(holding.name, true) ||
-                (categoryIsUnique && t.category.equals(holding.category, true))))
-        ) }
-        val valuation = valuations.filter { it.investmentId == holding.investmentId }
-            .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
-        val addedSinceValuation = entries.filter { entry ->
-            valuation != null && (entry.transactionDate > valuation.asOnDate ||
-                (entry.transactionDate == valuation.asOnDate && entry.createdAt > valuation.createdAt))
-        }.sumOf { it.amount }
-        val totalInvested = holding.initialInvestedAmount + entries.sumOf { it.amount }
-        // Without a valuation, contributions are already included in totalInvested.
-        // With a valuation, only contributions recorded after that valuation are added.
-        val calculatedCurrentValue = if (valuation != null) {
-            valuation.value + addedSinceValuation
-        } else if (holding.currentValue > 0.0) {
-            holding.currentValue + entries.sumOf { it.amount }
-        } else {
-            totalInvested
+    val context = LocalContext.current
+    val defaultCurrency = activeDefaultCurrency
+    var displayed by remember { mutableStateOf<List<InvestmentEntity>>(emptyList()) }
+    var convertedInvested by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var convertedCurrent by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var unavailable by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    LaunchedEffect(holdings, valuations, transactions, defaultCurrency) {
+        val rows = mutableListOf<InvestmentEntity>()
+        val investedDefault = mutableMapOf<String, Double>()
+        val currentDefault = mutableMapOf<String, Double>()
+        val unavailableIds = mutableSetOf<String>()
+        val today = LocalDate.now().toString()
+        holdings.forEach { holding ->
+            val categoryIsUnique = holdings.count { it.category.equals(holding.category, true) } == 1
+            val entries = transactions.filter { t -> t.transactionType == "investment" && (
+                t.investmentId == holding.investmentId ||
+                    (t.investmentId == null && (t.category.equals(holding.name, true) ||
+                        (categoryIsUnique && t.category.equals(holding.category, true))))
+            ) }
+            val convertedEntries = mutableMapOf<String, Double>()
+            entries.forEach { entry ->
+                val amount = if (entry.currency == holding.currency) entry.amount else runCatching {
+                    entry.amount * CurrencyRates.fetch(context, entry.transactionDate, entry.currency, holding.currency)
+                }.getOrNull()?.takeIf { it.isFinite() }
+                if (amount == null) unavailableIds += holding.investmentId
+                else convertedEntries[entry.transactionId] = amount
+            }
+            val valuation = valuations.filter { it.investmentId == holding.investmentId }
+                .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
+            val valuationCurrency = valuation?.let {
+                if (it.currency == "INR" && holding.currency != "INR") holding.currency else it.currency
+            } ?: holding.currency
+            val valuationAmount = valuation?.let { item ->
+                if (valuationCurrency == holding.currency) item.value else runCatching {
+                    item.value * CurrencyRates.fetch(context, item.asOnDate, valuationCurrency, holding.currency)
+                }.getOrNull()?.takeIf { it.isFinite() }
+            }
+            val totalInvested = holding.initialInvestedAmount + entries.sumOf { convertedEntries[it.transactionId] ?: 0.0 }
+            val addedSinceValuation = entries.filter { entry ->
+                valuation != null && (entry.transactionDate > valuation.asOnDate ||
+                    (entry.transactionDate == valuation.asOnDate && entry.createdAt > valuation.createdAt))
+            }.sumOf { convertedEntries[it.transactionId] ?: 0.0 }
+            val currentValue = when {
+                valuation != null && valuationAmount != null -> valuationAmount + addedSinceValuation
+                valuation != null -> null
+                holding.currentValue > 0.0 -> holding.currentValue + entries.sumOf { convertedEntries[it.transactionId] ?: 0.0 }
+                else -> totalInvested
+            }
+            if (entries.any { it.transactionId !in convertedEntries }) unavailableIds += holding.investmentId
+            if (currentValue == null) unavailableIds += holding.investmentId
+            rows += holding.copy(initialInvestedAmount = totalInvested, currentValue = currentValue ?: holding.currentValue)
+            val investedInDefault = if (holding.currency == defaultCurrency) totalInvested else runCatching {
+                totalInvested * CurrencyRates.fetch(context, today, holding.currency, defaultCurrency)
+            }.getOrNull()?.takeIf { it.isFinite() }
+            val currentInDefault = currentValue?.let { value ->
+                if (holding.currency == defaultCurrency) value else runCatching {
+                    value * CurrencyRates.fetch(context, today, holding.currency, defaultCurrency)
+                }.getOrNull()?.takeIf { it.isFinite() }
+            }
+            if (investedInDefault == null || currentInDefault == null) unavailableIds += holding.investmentId
+            else {
+                investedDefault[holding.investmentId] = investedInDefault
+                currentDefault[holding.investmentId] = currentInDefault
+            }
         }
-        holding.copy(initialInvestedAmount = totalInvested, currentValue = calculatedCurrentValue)
+        displayed = rows
+        convertedInvested = investedDefault
+        convertedCurrent = currentDefault
+        unavailable = unavailableIds
     }
-    fun totalsByCurrency(selector: (InvestmentEntity) -> Double): String = displayed.groupBy { it.currency }.toSortedMap().entries.joinToString(" · ") { (code, items) ->
-        formatCurrencyAmount(items.sumOf(selector), code)
-    }.ifBlank { formatCurrencyAmount(0.0, activeDefaultCurrency) }
-    val invested = totalsByCurrency { it.initialInvestedAmount }
-    val current = totalsByCurrency { it.currentValue }
-    val profitLoss = displayed.groupBy { it.currency }.toSortedMap().entries.joinToString(" · ") { (code, items) ->
-        formatCurrencyAmount(items.sumOf { it.currentValue - it.initialInvestedAmount }, code)
-    }.ifBlank { formatCurrencyAmount(0.0, activeDefaultCurrency) }
+
+    val totalsAvailable = displayed.none { it.investmentId in unavailable }
+    val totalInvestedDefault = if (totalsAvailable) displayed.sumOf { convertedInvested[it.investmentId] ?: 0.0 } else null
+    val totalCurrentDefault = if (totalsAvailable) displayed.sumOf { convertedCurrent[it.investmentId] ?: 0.0 } else null
+    val totalProfitLoss = if (totalInvestedDefault != null && totalCurrentDefault != null) totalCurrentDefault - totalInvestedDefault else null
+    fun reportingAmount(value: Double?): String = value?.let { formatCurrencyAmount(it, defaultCurrency) } ?: "Rate unavailable"
+
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageHeader("Investments", "Track invested amount and current value") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add investment") } } }
-        item { MetricCard("Current portfolio value", current, Icons.Default.TrendingUp, Green, Modifier.fillMaxWidth()) }
-        item { MetricCard("Total invested", invested, Icons.Default.AccountBalance, Gold, Modifier.fillMaxWidth()) }
-        item { MetricCard("Profit / loss", profitLoss, Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
+        item { PageHeader("Investments", "Portfolio totals converted to $defaultCurrency") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add investment") } } }
+        item { MetricCard("Current portfolio value", reportingAmount(totalCurrentDefault), Icons.Default.TrendingUp, Green, Modifier.fillMaxWidth()) }
+        item { MetricCard("Total invested", reportingAmount(totalInvestedDefault), Icons.Default.AccountBalance, Gold, Modifier.fillMaxWidth()) }
+        item { MetricCard("Profit / loss", reportingAmount(totalProfitLoss), Icons.Default.ShowChart, if ((totalProfitLoss ?: 0.0) >= 0.0) Green else Red, Modifier.fillMaxWidth()) }
         if (holdings.isEmpty()) item { EmptyState("No investments yet", "Add each holding and enter the amount already invested before starting TrackPense.") }
         items(displayed, key = { it.investmentId }) { holding ->
+            val rateMissing = holding.investmentId in unavailable
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2075,11 +2119,13 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
                         Spacer(Modifier.width(10.dp))
                         Column { Text(holding.name, fontWeight = FontWeight.SemiBold); Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall) }
                     }
-                    Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall)
                     Text("Invested: " + formatCurrencyAmount(holding.initialInvestedAmount, holding.currency))
                     Text("Current: " + formatCurrencyAmount(holding.currentValue, holding.currency))
+                    Text("Converted invested: " + if (rateMissing) "Rate unavailable" else reportingAmount(convertedInvested[holding.investmentId]))
+                    Text("Converted current: " + if (rateMissing) "Rate unavailable" else reportingAmount(convertedCurrent[holding.investmentId]))
                     Text("As on: " + (valuations.filter { it.investmentId == holding.investmentId }.maxByOrNull { it.asOnDate }?.asOnDate ?: holding.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Text("P/L: " + moneyFormat().format(holding.currentValue - holding.initialInvestedAmount), color = if (holding.currentValue >= holding.initialInvestedAmount) Green else Red)
+                    val profit = convertedCurrent[holding.investmentId]?.minus(convertedInvested[holding.investmentId] ?: 0.0)
+                    Text("P/L in $defaultCurrency: " + reportingAmount(if (rateMissing) null else profit), color = if ((profit ?: 0.0) >= 0.0) Green else Red)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { selected = holding }) { Text("Update current value") }
                         IconButton(onClick = { deleteTarget = holding }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete investment", tint = Red) }
