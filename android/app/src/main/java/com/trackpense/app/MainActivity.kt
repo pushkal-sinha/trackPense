@@ -1479,7 +1479,7 @@ private fun RecurringTransactionDialog(
                         nextDueDate = nextDate.toString(),
                         recurrenceDay = if (old == null || start.toString() != old.startDate) start.dayOfMonth else old.recurrenceDay,
                         recurrenceFrequency = frequency,
-                        recurrenceTime = time,
+                        recurrenceTime = LocalTime.parse(time).format(DateTimeFormatter.ofPattern("HH:mm")),
                         investmentId = if (type == "investment") selectedInvestmentId else null,
                         investmentName = if (type == "investment") if (creatingNewHolding) investmentName.trim() else selectedHolding?.name.orEmpty() else "",
                         isActive = old?.isActive ?: true,
