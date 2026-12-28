@@ -1006,10 +1006,10 @@ private fun TrackPenseApp(
     }
 
     if (showInvestment) {
-        AddInvestmentDialog(onDismiss = { showInvestment = false }) { name, category, initial, current ->
+        AddInvestmentDialog(onDismiss = { showInvestment = false }) { name, category, initial, current, currency ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                val holding = InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, createdAt = stamp, updatedAt = stamp)
+                val holding = InvestmentEntity(name = name, category = category, initialInvestedAmount = initial, currentValue = current, currency = currency, createdAt = stamp, updatedAt = stamp)
                 dao.insertInvestment(holding)
                 dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = current, createdAt = stamp))
                 showInvestment = false
@@ -1018,10 +1018,10 @@ private fun TrackPenseApp(
         }
     }
     if (showDebt) {
-        AddDebtDialog(onDismiss = { showDebt = false }) { title, direction, debtType, person, amount, start, due, rate, notes ->
+        AddDebtDialog(onDismiss = { showDebt = false }) { title, direction, debtType, person, amount, start, due, rate, notes, currency ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                val debt = DebtEntity(title = title, direction = direction, debtType = debtType, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp)
+                val debt = DebtEntity(title = title, direction = direction, debtType = debtType, personOrInstitution = person, originalAmount = amount, outstandingAmount = amount, currency = currency, startDate = start, dueDate = due, interestRate = rate, notes = notes, createdAt = stamp, updatedAt = stamp)
                 dao.insertDebt(debt)
                 dao.insertDebtValuation(DebtValuationEntity(debtId = debt.debtId, asOnDate = start, outstandingAmount = amount, createdAt = stamp))
                 showDebt = false
@@ -1030,10 +1030,10 @@ private fun TrackPenseApp(
         }
     }
     if (showAsset) {
-        AssetDialog(onDismiss = { showAsset = false }) { name, category, purchaseDate, purchaseValue, currentValue, ownership, location, notes ->
+        AssetDialog(onDismiss = { showAsset = false }) { name, category, purchaseDate, purchaseValue, currentValue, ownership, location, notes, currency ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                dao.insertAsset(AssetEntity(name = name, category = category, purchaseDate = purchaseDate, purchaseValue = purchaseValue, currentValue = currentValue, ownership = ownership, location = location, notes = notes, createdAt = stamp, updatedAt = stamp))
+                dao.insertAsset(AssetEntity(name = name, category = category, purchaseDate = purchaseDate, purchaseValue = purchaseValue, currentValue = currentValue, ownership = ownership, location = location, notes = notes, currency = currency, createdAt = stamp, updatedAt = stamp))
                 showAsset = false
                 onDataChanged()
             }
@@ -2008,11 +2008,28 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Double) -> Unit) {
+private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(value = currency, onValueChange = {}, readOnly = true, label = { Text("Currency") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth())
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            CurrencyRates.supported.forEach { code ->
+                DropdownMenuItem(text = { Text(code) }, onClick = { onCurrencyChange(code); expanded = false })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, Double, Double, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Mutual Fund") }
     var initial by remember { mutableStateOf("0") }
     var current by remember { mutableStateOf("0") }
+    var currency by remember { mutableStateOf("INR") }
     var expanded by remember { mutableStateOf(false) }
     val investmentTypes = listOf("Mutual Fund", "Stocks", "ETF", "Fixed Deposit", "PPF", "EPF", "NPS", "Bonds", "Gold", "Crypto", "Other")
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add investment") }, text = {
@@ -2022,10 +2039,11 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
                 OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, leadingIcon = { Icon(categoryIcon(category), null) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth())
                 ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { investmentTypes.forEach { item -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { category = item; expanded = false }) } }
             }
-            OutlinedTextField(initial, { initial = it }, label = { Text("Already invested (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(current, { current = it }, label = { Text("Current value (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+            CurrencyField(currency, { currency = it })
+            OutlinedTextField(initial, { initial = it }, label = { Text("Already invested ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(current, { current = it }, label = { Text("Current value ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
         }
-    }, confirmButton = { Button(onClick = { val a = initial.toDoubleOrNull(); val b = current.toDoubleOrNull(); if (name.isNotBlank() && category.isNotBlank() && a != null && b != null && a >= 0 && b >= 0) onSave(name.trim(), category.trim(), a, b) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }, confirmButton = { Button(onClick = { val a = initial.toDoubleOrNull(); val b = current.toDoubleOrNull(); if (name.isNotBlank() && category.isNotBlank() && a != null && b != null && a >= 0 && b >= 0) onSave(name.trim(), category.trim(), a, b, currency) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
 private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
@@ -2083,10 +2101,10 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, Double, String, String, Double, String) -> Unit) {
+private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String, String, Double, String, String, Double, String, String) -> Unit) {
     var title by remember { mutableStateOf("") }; var direction by remember { mutableStateOf("I owe") }; var debtType by remember { mutableStateOf("Home Loan") }; var person by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }; var start by remember { mutableStateOf(LocalDate.now().toString()) }; var due by remember { mutableStateOf("") }
-    var rate by remember { mutableStateOf("0") }; var notes by remember { mutableStateOf("") }; var typeExpanded by remember { mutableStateOf(false) }
+    var rate by remember { mutableStateOf("0") }; var notes by remember { mutableStateOf("") }; var currency by remember { mutableStateOf("INR") }; var typeExpanded by remember { mutableStateOf(false) }
     val debtTypes = listOf("Home Loan", "Auto Loan", "Vehicle Loan", "Personal Loan", "Education Loan", "Business Loan", "Loan Against Property", "Credit Card", "Money Lent", "Money Borrowed", "Other")
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Add debt") }, text = {
         Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2099,13 +2117,14 @@ private fun AddDebtDialog(onDismiss: () -> Unit, onSave: (String, String, String
             }
             OutlinedTextField(title, { title = it }, label = { Text("Loan / debt name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(person, { person = it }, label = { Text("Person / bank / institution") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(amount, { amount = it }, label = { Text("Original amount (INR)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+            CurrencyField(currency, { currency = it })
+            OutlinedTextField(amount, { amount = it }, label = { Text("Original amount ($currency)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(start, { start = it }, label = { Text("Start date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(due, { due = it }, label = { Text("Due date (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(rate, { rate = it }, label = { Text("Annual interest rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(notes, { notes = it }, label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth())
         }
-    }, confirmButton = { Button(onClick = { val value = amount.toDoubleOrNull(); val interest = rate.toDoubleOrNull(); if (title.isNotBlank() && value != null && value > 0 && interest != null && interest >= 0 && runCatching { LocalDate.parse(start) }.isSuccess && (due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess)) onSave(title.trim(), direction, debtType, person.trim(), value, start, due, interest, notes.trim()) }) { Text("Save debt") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    }, confirmButton = { Button(onClick = { val value = amount.toDoubleOrNull(); val interest = rate.toDoubleOrNull(); if (title.isNotBlank() && value != null && value > 0 && interest != null && interest >= 0 && runCatching { LocalDate.parse(start) }.isSuccess && (due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess)) onSave(title.trim(), direction, debtType, person.trim(), value, start, due, interest, notes.trim(), currency) }) { Text("Save debt") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
 private fun DebtBalanceDialog(debt: DebtEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
@@ -2156,10 +2175,10 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Double,Double,String,String,String) -> Unit) {
+private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Double,Double,String,String,String,String) -> Unit) {
  var name by remember { mutableStateOf("") }; var category by remember { mutableStateOf("Other / Custom") }
  var custom by remember { mutableStateOf("") }; var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
- var purchase by remember { mutableStateOf("0") }; var current by remember { mutableStateOf("0") }
+ var purchase by remember { mutableStateOf("0") }; var current by remember { mutableStateOf("0") }; var currency by remember { mutableStateOf("INR") }
  var ownership by remember { mutableStateOf("Self") }; var location by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }
  var expanded by remember { mutableStateOf(false) }
  val choices = listOf("Property & Land","Gold & Jewellery","Vehicle","Fixed Deposit","Cash","Retirement Fund","Stocks & Mutual Funds","Collectibles","Other / Custom")
@@ -2180,7 +2199,7 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
   }
  },confirmButton={ Button(onClick={
   val p=purchase.toDoubleOrNull(); val c=current.toDoubleOrNull(); val cat=if(category=="Other / Custom") custom.trim() else category
-  if(name.isNotBlank() && cat.isNotBlank() && p!=null && c!=null && p>=0 && c>=0) onSave(name.trim(),cat,purchaseDate,p,c,ownership.ifBlank{"Self"},location.trim(),notes.trim())
+  if(name.isNotBlank() && cat.isNotBlank() && p!=null && c!=null && p>=0 && c>=0) onSave(name.trim(),cat,purchaseDate,p,c,ownership.ifBlank{"Self"},location.trim(),notes.trim(),currency)
  }) { Text("Save asset") } },dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
 }
 
