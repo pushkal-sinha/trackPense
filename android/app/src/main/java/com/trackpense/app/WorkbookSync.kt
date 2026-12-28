@@ -422,7 +422,7 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income ($defaultCurrency)","Expenses ($defaultCurrency)","Investments ($defaultCurrency)","Net Savings ($defaultCurrency)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
                     ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Annual Spend (Default Currency)","Share of Expenses","Monthly Average (Default Currency)","Notes / Budget (Default Currency)"))
-                    ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value ($defaultCurrency)","Notes","Currency"))
+                    ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (Original)","Currency","Notes","Current Value ($defaultCurrency)","Reporting Currency"))
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
                     val netWorthHeader = book.getSheet("Net Worth").getRow(2) ?: book.getSheet("Net Worth").createRow(2)
@@ -1077,21 +1077,23 @@ object WorkbookSync {
         val rows = mutableListOf<List<Any>>()
         val today = LocalDate.now().toString()
         accounts.forEach { item ->
-            val value = convertAmount(context, accountBalances[item.accountId] ?: item.openingBalance, item.currency, defaultCurrency, today)
-            rows.add(listOf(item.accountName, "Account", reportValue(value), item.institution, defaultCurrency))
+            val original = accountBalances[item.accountId] ?: item.openingBalance
+            val converted = convertAmount(context, original, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.accountName, "Account", original, item.currency, item.institution, reportValue(converted), defaultCurrency))
         }
         assets.forEach { item ->
-            val value = convertAmount(context, item.currentValue, item.currency, defaultCurrency, today)
-            rows.add(listOf(item.name, item.category, reportValue(value), item.notes, defaultCurrency))
+            val converted = convertAmount(context, item.currentValue, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.name, item.category, item.currentValue, item.currency, item.notes, reportValue(converted), defaultCurrency))
         }
         investments.forEach { item ->
             val (_, current) = calculatedInvestmentAmounts(context, item, investments, investmentValuations, transactions)
-            val value = current?.let { convertAmount(context, it, item.currency, defaultCurrency, today) }
-            rows.add(listOf(item.name, "Investment · ${item.category}", reportValue(value), item.platform, defaultCurrency))
+            val original = current ?: item.currentValue
+            val converted = convertAmount(context, original, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.name, "Investment · ${item.category}", original, item.currency, item.platform, reportValue(converted), defaultCurrency))
         }
         debts.forEach { item ->
-            val value = convertAmount(context, item.outstandingAmount, item.currency, defaultCurrency, today)
-            rows.add(listOf(item.title, "Debt · ${item.direction}", value?.let { -it } ?: "Rate unavailable", item.personOrInstitution, defaultCurrency))
+            val converted = convertAmount(context, item.outstandingAmount, item.currency, defaultCurrency, today)
+            rows.add(listOf(item.title, "Debt · ${item.direction}", -item.outstandingAmount, item.currency, item.personOrInstitution, converted?.let { -it } ?: "Rate unavailable", defaultCurrency))
         }
         writeTableRows(sheet, rows)
     }
