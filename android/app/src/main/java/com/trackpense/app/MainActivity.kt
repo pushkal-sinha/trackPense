@@ -2019,13 +2019,19 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
         }
         holding.copy(initialInvestedAmount = totalInvested, currentValue = calculatedCurrentValue)
     }
-    val invested = displayed.sumOf { it.initialInvestedAmount }
-    val current = displayed.sumOf { it.currentValue }
+    fun totalsByCurrency(selector: (InvestmentEntity) -> Double): String = displayed.groupBy { it.currency }.toSortedMap().entries.joinToString(" · ") { (code, items) ->
+        formatCurrencyAmount(items.sumOf(selector), code)
+    }.ifBlank { formatCurrencyAmount(0.0, activeDefaultCurrency) }
+    val invested = totalsByCurrency { it.initialInvestedAmount }
+    val current = totalsByCurrency { it.currentValue }
+    val profitLoss = displayed.groupBy { it.currency }.toSortedMap().entries.joinToString(" · ") { (code, items) ->
+        formatCurrencyAmount(items.sumOf { it.currentValue - it.initialInvestedAmount }, code)
+    }.ifBlank { formatCurrencyAmount(0.0, activeDefaultCurrency) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageHeader("Investments", "Track invested amount and current value") { FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add investment") } } }
-        item { MetricCard("Current portfolio value", moneyFormat().format(current), Icons.Default.TrendingUp, Green, Modifier.fillMaxWidth()) }
-        item { MetricCard("Total invested", moneyFormat().format(invested), Icons.Default.AccountBalance, Gold, Modifier.fillMaxWidth()) }
-        item { MetricCard("Profit / loss", moneyFormat().format(current - invested), Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
+        item { MetricCard("Current portfolio value", current, Icons.Default.TrendingUp, Green, Modifier.fillMaxWidth()) }
+        item { MetricCard("Total invested", invested, Icons.Default.AccountBalance, Gold, Modifier.fillMaxWidth()) }
+        item { MetricCard("Profit / loss", profitLoss, Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
         if (holdings.isEmpty()) item { EmptyState("No investments yet", "Add each holding and enter the amount already invested before starting TrackPense.") }
         items(displayed, key = { it.investmentId }) { holding ->
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
