@@ -535,7 +535,10 @@ private fun TrackPenseApp(
     val setupPreferences = LocalContext.current.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE)
     LaunchedEffect(workbookStatus, profileName) {
         val importingExistingWorkbook = setupPreferences.getBoolean("skip_setup_for_existing_workbook", false)
-        if (!importingExistingWorkbook && profileName.isBlank() && workbookStatus.startsWith("Workbook updated")) {
+        val workbookReadyForFirstTimeSetup =
+            workbookStatus.startsWith("New workbook created") ||
+            workbookStatus.startsWith("Workbook updated")
+        if (!importingExistingWorkbook && profileName.isBlank() && workbookReadyForFirstTimeSetup) {
             showSetupWizard = true
         }
     }
