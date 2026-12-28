@@ -1231,8 +1231,17 @@ private fun RecurringTransactionDialog(
     var currencyExpanded by remember { mutableStateOf(false) }
     var category by remember(initial?.recurringId) { mutableStateOf(initial?.category ?: transactionCategories(initial?.transactionType ?: "expense").first()) }
     var categoryExpanded by remember { mutableStateOf(false) }
+    var selectedInvestmentId by remember(initial?.recurringId) { mutableStateOf(initial?.investmentId ?: CREATE_NEW_INVESTMENT_ID) }
+    var investmentName by remember(initial?.recurringId) { mutableStateOf(initial?.investmentName.orEmpty()) }
+    var holdingExpanded by remember { mutableStateOf(false) }
     val categories = transactionCategories(type)
-    LaunchedEffect(type) { if (category !in categories) category = categories.first() }
+    val selectedHolding = holdings.firstOrNull { it.investmentId == selectedInvestmentId }
+    val creatingNewHolding = type == "investment" && selectedInvestmentId == CREATE_NEW_INVESTMENT_ID
+    LaunchedEffect(type) {
+        if (category !in categories) category = categories.first()
+        if (type != "investment") selectedInvestmentId = null
+        else if (selectedInvestmentId == null) selectedInvestmentId = CREATE_NEW_INVESTMENT_ID
+    }
     var account by remember(initial?.recurringId) { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName.orEmpty()) }
     var target by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount ?: accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()) }
     var date by remember(initial?.recurringId) { mutableStateOf(initial?.startDate ?: LocalDate.now().toString()) }
@@ -1309,18 +1318,41 @@ private fun RecurringTransactionDialog(
                         )
                     )
                 }
-                ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
-                    OutlinedTextField(category, {}, readOnly = true, label = { Text(if (type == "investment") "Investment type" else "Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
-                    ExposedDropdownMenu(
+                if (type == "investment") {
+                    ExposedDropdownMenuBox(expanded = holdingExpanded, onExpandedChange = { holdingExpanded = it }) {
+                        OutlinedTextField(selectedHolding?.name ?: if (creatingNewHolding) "Create new holding" else "Choose holding", {}, readOnly = true,
+                            label = { Text("Investment holding") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(holdingExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                        ExposedDropdownMenu(expanded = holdingExpanded, onDismissRequest = { holdingExpanded = false },
                             modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
-                            expanded = categoryExpanded,
-                            onDismissRequest = { categoryExpanded = false },
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 5.dp,
-                            shadowElevation = 8.dp
-                        ) {
-                        categories.forEach { value -> DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(value), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(value) } }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { category = value; categoryExpanded = false }) }
+                            shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                            DropdownMenuItem(text = { Text("+ Create new holding") }, onClick = { selectedInvestmentId = CREATE_NEW_INVESTMENT_ID; holdingExpanded = false })
+                            holdings.filterNot { it.isArchived }.forEach { holding ->
+                                DropdownMenuItem(text = { Column { Text(holding.name); Text(holding.category + " · " + holding.currency, color = Muted, style = MaterialTheme.typography.bodySmall) } },
+                                    onClick = { selectedInvestmentId = holding.investmentId; category = holding.category; currency = holding.currency; investmentName = holding.name; holdingExpanded = false })
+                            }
+                        }
+                    }
+                    if (creatingNewHolding) {
+                        ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                            OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                            ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false },
+                                modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
+                                shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                                categories.forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; categoryExpanded = false }) }
+                            }
+                        }
+                        OutlinedTextField(investmentName, { investmentName = it }, label = { Text("New holding name") },
+                            placeholder = { Text("e.g. Monthly Nifty SIP") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
+                    }
+                } else {
+                    ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                        OutlinedTextField(category, {}, readOnly = true, label = { Text("Category") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                        ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false },
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
+                            shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                            categories.forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; categoryExpanded = false }) }
+                        }
                     }
                 }
                 ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = it }) {
@@ -1370,7 +1402,7 @@ private fun RecurringTransactionDialog(
         },
         confirmButton = {
             Button(
-                enabled = validAmount && category.isNotBlank() && validDate && validAccount,
+                enabled = validAmount && category.isNotBlank() && validDate && validAccount && (!creatingNewHolding || investmentName.isNotBlank()),
                 onClick = {
                     val stamp = LocalDateTime.now().toString()
                     val start = LocalDate.parse(date)
@@ -1395,6 +1427,8 @@ private fun RecurringTransactionDialog(
                         startDate = start.toString(),
                         nextDueDate = nextDate.toString(),
                         recurrenceDay = if (old == null || start.toString() != old.startDate) start.dayOfMonth else old.recurrenceDay,
+                        investmentId = if (type == "investment") selectedInvestmentId else null,
+                        investmentName = if (type == "investment") if (creatingNewHolding) investmentName.trim() else selectedHolding?.name.orEmpty() else "",
                         isActive = old?.isActive ?: true,
                         createdAt = old?.createdAt ?: stamp,
                         updatedAt = stamp
