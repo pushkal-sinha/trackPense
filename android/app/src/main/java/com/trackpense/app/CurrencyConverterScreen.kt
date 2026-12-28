@@ -42,14 +42,30 @@ fun CurrencyConverterScreen(modifier: Modifier = Modifier) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ExposedDropdownMenuBox(expanded = fromExpanded, onExpandedChange = { fromExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = from, onValueChange = {}, readOnly = true, label = { Text("From") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(fromExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), singleLine = true)
-                        ExposedDropdownMenu(expanded = fromExpanded, onDismissRequest = { fromExpanded = false }) {
-                            CurrencyRates.supported.forEach { item -> DropdownMenuItem(text = { Text(item.code + " · " + item.name) }, onClick = { from = item.code; fromExpanded = false; result = null }) }
+                        ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            expanded = fromExpanded,
+                            onDismissRequest = { fromExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
+                            CurrencyRates.supported.forEach { item -> DropdownMenuItem(text = { Text(item.code + " · " + item.name) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { from = item.code; fromExpanded = false; result = null }) }
                         }
                     }
                     IconButton(onClick = { val old = from; from = to; to = old; result = null; rate = null }) { Icon(Icons.Default.SwapHoriz, contentDescription = "Swap currencies") }
                     ExposedDropdownMenuBox(expanded = toExpanded, onExpandedChange = { toExpanded = it }, modifier = Modifier.weight(1f)) {
                         OutlinedTextField(value = to, onValueChange = {}, readOnly = true, label = { Text("To") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(toExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), singleLine = true)
-                        ExposedDropdownMenu(expanded = toExpanded, onDismissRequest = { toExpanded = false }) {
+                        ExposedDropdownMenu(
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                            expanded = toExpanded,
+                            onDismissRequest = { toExpanded = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 5.dp,
+                            shadowElevation = 8.dp
+                        ) {
                             CurrencyRates.supported.forEach { item -> DropdownMenuItem(text = { Text(item.code + " · " + item.name) }, onClick = { to = item.code; toExpanded = false; result = null }) }
                         }
                     }
