@@ -12,10 +12,14 @@ object RecurrenceScheduleMath {
         return month.atDay(recurrenceDay.coerceIn(1, month.lengthOfMonth()))
     }
 
-    fun nextOccurrence(current: LocalDate, frequency: String, recurrenceDay: Int): LocalDate =
+    fun nextOccurrence(current: LocalDate, frequency: String, recurrenceDay: Int, recurrenceMonth: Int = current.monthValue): LocalDate =
         when (frequency.trim().lowercase(Locale.ROOT)) {
             "weekly" -> current.plusWeeks(1)
-            "yearly", "annual", "annually" -> current.plusYears(1)
+            "yearly", "annual", "annually" -> {
+                val year = current.year + 1
+                val month = recurrenceMonth.coerceIn(1, 12)
+                java.time.YearMonth.of(year, month).atDay(recurrenceDay.coerceIn(1, java.time.YearMonth.of(year, month).lengthOfMonth()))
+            }
             else -> nextMonthlyOccurrence(current, recurrenceDay)
         }
 
@@ -27,7 +31,7 @@ object RecurrenceScheduleMath {
     ): LocalDate {
         var candidate = startDate
         while (candidate.isBefore(today)) {
-            candidate = nextOccurrence(candidate, frequency, recurrenceDay)
+            candidate = nextOccurrence(candidate, frequency, recurrenceDay, startDate.monthValue)
         }
         return candidate
     }
