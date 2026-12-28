@@ -715,8 +715,16 @@ private fun TrackPenseApp(
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
-                                onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                                onUpdateTransaction = { updated -> scope.launch {
+                                    val stamp = LocalDateTime.now().toString()
+                                    val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
+                                    dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
+                                } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch {
+                                val stamp = LocalDateTime.now().toString()
+                                val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
+                                dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
+                            } })
                             AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch {
                                 if (item.transactionType == "investment") ensureInvestmentHolding(dao, null, item.category, item.currency, item.startDate, LocalDateTime.now().toString())
                                 dao.insertRecurringTransaction(item); onDataChanged()
@@ -796,8 +804,16 @@ private fun TrackPenseApp(
                                 onAdd = { showEntry = true }, syncMessage = workbookStatus,
                                 onSync = { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, syncing = false,
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
-                                onUpdateTransaction = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
-                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch { dao.insertTransaction(updated.copy(updatedAt = LocalDateTime.now().toString(), synced = false)); onDataChanged() } })
+                                onUpdateTransaction = { updated -> scope.launch {
+                                    val stamp = LocalDateTime.now().toString()
+                                    val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
+                                    dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
+                                } })
+                            AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch {
+                                val stamp = LocalDateTime.now().toString()
+                                val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
+                                dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
+                            } })
                             AppTab.RECURRING -> RecurringScreen(Modifier, recurringTransactions, accounts, onSave = { item -> scope.launch {
                                 if (item.transactionType == "investment") ensureInvestmentHolding(dao, null, item.category, item.currency, item.startDate, LocalDateTime.now().toString())
                                 dao.insertRecurringTransaction(item); onDataChanged()
@@ -2468,16 +2484,38 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         convertedInvestmentValuations = converted
         unavailableInvestmentValuations = unavailable
         val todayText = LocalDate.now().toString()
-        val portfolioValues = investmentHoldings.mapNotNull { holding ->
+        val portfolioValues = investmentHoldings.map { holding ->
+            val linked = transactions.filter { transaction ->
+                InvestmentContributionMath.isLinkedContribution(holding.investmentId, transaction.investmentId, transaction.transactionType)
+            }
+            val convertedContributions = linked.associate { transaction ->
+                transaction.transactionId to if (transaction.currency == holding.currency) transaction.amount else runCatching {
+                    transaction.amount * CurrencyRates.fetch(context, transaction.transactionDate, transaction.currency, holding.currency)
+                }.getOrNull()?.takeIf { it.isFinite() }
+            }
             val latest = investmentValuations.filter { it.investmentId == holding.investmentId }
                 .maxWithOrNull(compareBy<InvestmentValuationEntity> { it.asOnDate }.thenBy { it.createdAt })
-            val sourceCurrency = if (latest != null && latest.currency == "INR" && holding.currency != "INR") holding.currency else latest?.currency ?: holding.currency
-            val value = latest?.value ?: holding.currentValue
-            if (sourceCurrency == defaultCurrency) value else runCatching {
-                value * CurrencyRates.fetch(context, todayText, sourceCurrency, defaultCurrency)
+            val valuationCurrency = if (latest != null && latest.currency == "INR" && holding.currency != "INR") holding.currency else latest?.currency ?: holding.currency
+            val valuationAmount = latest?.let { item ->
+                if (valuationCurrency == holding.currency) item.value else runCatching {
+                    item.value * CurrencyRates.fetch(context, item.asOnDate, valuationCurrency, holding.currency)
+                }.getOrNull()?.takeIf { it.isFinite() }
+            }
+            val currentInHoldingCurrency = when {
+                linked.any { convertedContributions[it.transactionId] == null } -> null
+                latest != null && valuationAmount == null -> null
+                latest != null -> valuationAmount + linked.filter { it.transactionDate > latest.asOnDate ||
+                    (it.transactionDate == latest.asOnDate && it.createdAt > latest.createdAt) }
+                    .sumOf { convertedContributions[it.transactionId] ?: 0.0 }
+                else -> holding.currentValue + linked.sumOf { convertedContributions[it.transactionId] ?: 0.0 }
+            }
+            if (currentInHoldingCurrency == null) null
+            else if (holding.currency == defaultCurrency) currentInHoldingCurrency
+            else runCatching {
+                currentInHoldingCurrency * CurrencyRates.fetch(context, todayText, holding.currency, defaultCurrency)
             }.getOrNull()?.takeIf { it.isFinite() }
         }
-        allTimePortfolioValue = if (portfolioValues.size == investmentHoldings.size) portfolioValues.sum() else null
+        allTimePortfolioValue = if (portfolioValues.all { it != null }) portfolioValues.filterNotNull().sum() else null
     }
     var convertedAmounts by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
     var unavailableIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -3206,7 +3244,11 @@ private fun TransactionDialog(
     var amount by remember { mutableStateOf(initial?.amount?.toString() ?: "") }
     var currency by remember { mutableStateOf(initial?.currency ?: accounts.firstOrNull { it.accountName == (initial?.accountName ?: accounts.firstOrNull()?.accountName) }?.currency ?: "INR") }
     var currencyExpanded by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf(initial?.let { tx -> holdings.firstOrNull { it.investmentId == tx.investmentId }?.category ?: tx.category } ?: "Food & Dining") }
+    var category by remember { mutableStateOf(initial?.let { tx ->
+        holdings.firstOrNull { it.investmentId == tx.investmentId }?.category
+            ?: tx.category.takeIf { tx.transactionType != "investment" || it in transactionCategories("investment") }
+            ?: transactionCategories("investment").first()
+    } ?: "Food & Dining") }
     var customCategory by remember { mutableStateOf("") }
     var account by remember { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName ?: "Cash") }
     var externalTransfer by remember { mutableStateOf(initial?.notes?.contains("· External ·") == true) }
