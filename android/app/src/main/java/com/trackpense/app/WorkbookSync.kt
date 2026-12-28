@@ -420,6 +420,11 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value ($defaultCurrency)","Notes","Currency"))
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
+                    val netWorthHeader = book.getSheet("Net Worth").getRow(2) ?: book.getSheet("Net Worth").createRow(2)
+                    netWorthHeader.getCell(2)?.setCellValue("Current Value ($defaultCurrency)") ?: netWorthHeader.createCell(2).setCellValue("Current Value ($defaultCurrency)")
+                    netWorthHeader.getCell(4)?.setCellValue("Currency") ?: netWorthHeader.createCell(4).setCellValue("Currency")
+                    val categoryHeader = book.getSheet("Category Analysis").getRow(2) ?: book.getSheet("Category Analysis").createRow(2)
+                    listOf("Category","Annual Spend ($defaultCurrency)","Share of Expenses","Monthly Average ($defaultCurrency)","Notes / Budget ($defaultCurrency)").forEachIndexed { index, label -> categoryHeader.getCell(index)?.setCellValue(label) ?: categoryHeader.createCell(index).setCellValue(label) }
                     val txHeader = transactionSheet.getRow(2) ?: transactionSheet.createRow(2)
                     listOf("Date","Month","Year","Description","Category","Subcategory","Income (Original)","Expense (Original)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency","Converted Income ($defaultCurrency)","Converted Expense ($defaultCurrency)","Reporting Currency").forEachIndexed { index, label -> txHeader.getCell(index)?.setCellValue(label) ?: txHeader.createCell(index).setCellValue(label) }
                     val transfersHeader = transferSheet.getRow(2) ?: transferSheet.createRow(2)
@@ -718,8 +723,8 @@ object WorkbookSync {
         }
         val percentStyle=book.createCellStyle().apply { cloneStyleFrom(valueStyle); setDataFormat(book.createDataFormat().getFormat("0.0%")) }
         val cards=listOf(
-            Triple(5,0,"TOTAL INCOME"),Triple(5,2,"TOTAL EXPENSES"),Triple(5,4,"NET SAVINGS"),Triple(5,6,"SAVINGS RATE"),
-            Triple(9,0,"INVESTMENT CONTRIBUTIONS"),Triple(9,2,"CURRENT INVESTMENT VALUE"),Triple(9,4,"NET WORTH (TRACKED)")
+            Triple(5,0,"TOTAL INCOME · $defaultCurrency"),Triple(5,2,"TOTAL EXPENSES · $defaultCurrency"),Triple(5,4,"NET SAVINGS · $defaultCurrency"),Triple(5,6,"SAVINGS RATE"),
+            Triple(9,0,"INVESTMENT CONTRIBUTIONS · $defaultCurrency"),Triple(9,2,"CURRENT INVESTMENT VALUE · $defaultCurrency"),Triple(9,4,"NET WORTH · $defaultCurrency")
         )
         cards.forEach { (r,c,label) ->
             cell(r,c,label,labelStyle); dash.addMergedRegion(CellRangeAddress(r,r,c,c+1))
