@@ -417,7 +417,7 @@ object WorkbookSync {
                     ensureHeader(book.getSheet("Yearly Tracking"), 2, listOf("Year","Income ($defaultCurrency)","Expenses ($defaultCurrency)","Investments ($defaultCurrency)","Net Savings ($defaultCurrency)"))
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
                     ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Annual Spend (Default Currency)","Share of Expenses","Monthly Average (Default Currency)","Notes / Budget (Default Currency)"))
-                    ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (Original)","Notes","Currency"))
+                    ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value ($defaultCurrency)","Notes","Currency"))
                     ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Notes"))
                     ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
                     val txHeader = transactionSheet.getRow(2) ?: transactionSheet.createRow(2)
@@ -436,6 +436,8 @@ object WorkbookSync {
                     assetsHeader.getCell(3)?.setCellValue("Purchase Value (Original)")
                     assetsHeader.getCell(4)?.setCellValue("Current Value (Original)")
                     assetsHeader.getCell(11)?.setCellValue("Currency")
+                    listOf("Month","Income ($defaultCurrency)","Expenses ($defaultCurrency)","Investments ($defaultCurrency)","Net Savings ($defaultCurrency)").forEachIndexed { index, label -> book.getSheet("Monthly Tracking").getRow(2)?.getCell(index)?.setCellValue(label) }
+                    listOf("Year","Income ($defaultCurrency)","Expenses ($defaultCurrency)","Investments ($defaultCurrency)","Net Savings ($defaultCurrency)").forEachIndexed { index, label -> book.getSheet("Yearly Tracking").getRow(2)?.getCell(index)?.setCellValue(label) }
                     writeMonthlyTracking(context, book.getSheet("Monthly Tracking"), transactions, defaultCurrency)
                     writeYearlyTracking(context, book.getSheet("Yearly Tracking"), transactions, defaultCurrency)
                     ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Annual Review","Value"))
@@ -622,6 +624,7 @@ object WorkbookSync {
         val cream = IndexedColors.LIGHT_YELLOW.index
         val white = IndexedColors.WHITE.index
         val green = IndexedColors.DARK_TEAL.index
+        val moneyFormat = "\"$defaultCurrency\" #,##0.00;[Red]-\"$defaultCurrency\" #,##0.00"
         val titleStyle = book.createCellStyle().apply {
             setFillForegroundColor(dark); setFillPattern(FillPatternType.SOLID_FOREGROUND)
             setVerticalAlignment(VerticalAlignment.CENTER)
@@ -772,7 +775,7 @@ object WorkbookSync {
         }
         val moneyAlternateStyle = book.createCellStyle().apply {
             cloneStyleFrom(alternateStyle)
-            setDataFormat(book.createDataFormat().getFormat("₹#,##0.00;[Red]-₹#,##0.00"))
+            setDataFormat(book.createDataFormat().getFormat(moneyFormat))
         }
         val numberStyle = book.createCellStyle().apply {
             cloneStyleFrom(bodyStyle)
