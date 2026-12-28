@@ -382,7 +382,7 @@ object WorkbookSync {
                                 assetId = id, name = name, category = row.string(1),
                                 purchaseDate = row.date(2), purchaseValue = row.number(3),
                                 currentValue = row.number(4), ownership = row.string(5).ifBlank { "Self" },
-                                location = row.string(6), notes = row.string(7),
+                                location = row.string(6), notes = row.string(7), currency = row.string(11).ifBlank { "INR" },
                                 createdAt = old?.createdAt ?: now, updatedAt = now
                             )
                             dao.insertAsset(item)
@@ -407,7 +407,7 @@ object WorkbookSync {
                     writeTransactions(transactionSheet, transactions, conflictIds)
                     writeTransfers(transferSheet, transactions.filter { it.transactionType == "transfer" }, conflictIds)
                     writeInvestments(book.getSheet("Investments"), transactions.filter { it.transactionType == "investment" }, conflictIds)
-                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
+                    ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (Original)","Redemption (Original)","Units","Latest Value (Original)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID","Currency"))
                     ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (Original)","Outstanding (Original)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type","Currency"))
                     ensureHeader(book.getSheet("Investment Valuations"), 2, listOf("As On Date","Investment ID","Investment / Fund","Value (Original)","Recorded At","Currency"))
                     ensureHeader(book.getSheet("Debt History"), 2, listOf("As On Date","Debt ID","Debt Name","Direction","Outstanding (Original)","Recorded At","Currency"))
