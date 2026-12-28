@@ -177,7 +177,7 @@ interface TrackPenseDao {
     suspend fun deleteRecurringTransaction(id: String)
 
     @Query("SELECT * FROM transactions WHERE recurrenceRule = :recurringId")
-    suspend fun transactionsForRecurrence(recurringId: String)
+    suspend fun transactionsForRecurrence(recurringId: String): List<TransactionEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(item: TransactionEntity)
