@@ -1,22 +1,20 @@
 package com.trackpense.app
 
-import DateTimeFormatter
-import Locale
-import TextAlign
-import UUID
-import YearMonth
+import BorderStroke
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,8 +56,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
-import isSystemInDarkTheme
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -76,6 +74,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+
 
 
 
@@ -309,12 +309,12 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = colors) {
                 SideEffect {
-                    window.statusBarColor = android.graphics.Color.parseColor(if (dark) "#000000" else "#F6F7F2")
+                    window.statusBarColor = AndroidColor.parseColor(if (dark) "#000000" else "#F6F7F2")
                     val flags = window.decorView.systemUiVisibility
                     window.decorView.systemUiVisibility = if (dark) {
-                        flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+                        flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
                     } else {
-                        flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                        flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                     }
                 }
                 if (appLockEnabled && !appUnlocked) {
@@ -331,10 +331,10 @@ class MainActivity : ComponentActivity() {
                                 val folderUri = workbookFolderUri
                                 val fileUri = workbookFileUri
                                 if (fileUri != null) {
-                                    val file = androidx.documentfile.provider.DocumentFile.fromSingleUri(this@MainActivity, fileUri)
+                                    val file = DocumentFile.fromSingleUri(this@MainActivity, fileUri)
                                     workbookDeleted = file?.delete() == true
                                 } else if (folderUri != null) {
-                                    val folder = androidx.documentfile.provider.DocumentFile.fromTreeUri(this@MainActivity, folderUri)
+                                    val folder = DocumentFile.fromTreeUri(this@MainActivity, folderUri)
                                     val workbook = folder?.findFile("TrackPense Finance Tracker.xlsx")
                                     if (workbook != null) workbookDeleted = workbook.delete()
                                 }
@@ -461,7 +461,7 @@ private fun TrackPenseApp(
             }
         } catch (error: Exception) {
             recurringCatchUpMessage = "A scheduled update could not be completed. It will be checked again next time."
-            android.util.Log.e("TrackPense", "Recurring transaction catch-up failed", error)
+            Log.e("TrackPense", "Recurring transaction catch-up failed", error)
         } finally {
             recurringCatchUpReady = true
         }
@@ -1011,7 +1011,7 @@ private fun RecurringScreen(
         }
         if (schedules.isEmpty()) item { EmptyState("No recurring transactions", "Set up a monthly SIP, salary, rent, EMI or any other repeating transaction.") }
         items(schedules, key = { it.recurringId }) { item ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(item.category), null, tint = Green) }
@@ -1465,7 +1465,7 @@ private fun MetricCard(title: String, value: String, icon: ImageVector, tint: Co
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -1725,7 +1725,7 @@ private fun TransactionRow(t: TransactionEntity) {
         "income", "expense", "investment" -> categoryIcon(t.category)
         else -> Icons.Default.SwapHoriz
     }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = tint)
@@ -1790,7 +1790,7 @@ private fun AccountsScreen(modifier: Modifier, accounts: List<AccountEntity>, tr
                     else -> 0.0
                 }
             }
-            Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
+            Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Row(Modifier.fillMaxWidth().clickable { onAccountClick(account) }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.AccountBalance, null, tint = Green)
@@ -1857,7 +1857,7 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
         item { MetricCard("Profit / loss", moneyFormat().format(current - invested), Icons.Default.ShowChart, if (current >= invested) Green else Red, Modifier.fillMaxWidth()) }
         if (holdings.isEmpty()) item { EmptyState("No investments yet", "Add each holding and enter the amount already invested before starting TrackPense.") }
         items(displayed, key = { it.investmentId }) { holding ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).background(Sage, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) { Icon(categoryIcon(holding.category), null, tint = Green) }
@@ -1928,7 +1928,7 @@ private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations:
         item { MetricCard("Net position", money.format(owed - owe), Icons.Default.AccountBalance, if (owed >= owe) Green else Red, Modifier.fillMaxWidth()) }
         if (debts.isEmpty()) item { EmptyState("No debts recorded", "Add a loan, borrowed amount, money lent to someone, or an amount due to you.") }
         items(debts, key = { it.debtId }) { debt ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).background(Sage, CircleShape), contentAlignment = Alignment.Center) { Icon(categoryIcon(debt.debtType), null, tint = Green) }
@@ -2009,7 +2009,7 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
   item { MetricCard("Total asset value", moneyFormat().format(total), Icons.Default.Inventory2, Green, Modifier.fillMaxWidth()) }
   if (assets.isEmpty()) item { EmptyState("No assets yet", "Add property, gold, vehicles, deposits or any custom asset.") }
   items(assets, key = { it.assetId }) { asset ->
-   Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
+   Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor()), elevation = CardDefaults.cardElevation(2.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .22f))) {
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
      Row(verticalAlignment = Alignment.CenterVertically) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2369,7 +2369,7 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         listOf("Green", "Blue", "Purple", "Amber", "Rose").forEach { name ->
                             val selected = accentName == name
-                            Surface(onClick = { onAccentChange(name) }, shape = CircleShape, color = accentColor(name), modifier = Modifier.size(36.dp), border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null) {
+                            Surface(onClick = { onAccentChange(name) }, shape = CircleShape, color = accentColor(name), modifier = Modifier.size(36.dp), border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null) {
                                 Box(contentAlignment = Alignment.Center) { if (selected) Icon(Icons.Default.Check, contentDescription = "Selected $name accent", tint = Color.White) }
                             }
                         }
@@ -2802,7 +2802,7 @@ private fun TransactionDialog(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) transactionTypeColor(kind).copy(alpha = .13f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f),
-                                    border = androidx.compose.foundation.BorderStroke(
+                                    border = BorderStroke(
                                         width = if (selected) 1.dp else 0.dp,
                                         color = if (selected) transactionTypeColor(kind).copy(alpha = .55f) else Color.Transparent
                                     )
