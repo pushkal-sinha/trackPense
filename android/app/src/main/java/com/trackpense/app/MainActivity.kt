@@ -304,6 +304,27 @@ class MainActivity : ComponentActivity() {
         }
          setContent {
             var themeMode by remember { mutableStateOf(preferences.getString("theme_mode", "System") ?: "System") }
+            var defaultCurrency by remember { mutableStateOf(preferences.getString("default_currency", "INR") ?: "INR") }
+            var rateStatus by remember { mutableStateOf("Last updated: ${CurrencyRates.lastUpdated(this@MainActivity)}") }
+            LaunchedEffect(defaultCurrency) {
+                if (CurrencyRates.shouldRefresh(this@MainActivity)) {
+                    runCatching { CurrencyRates.refreshLatest(this@MainActivity, defaultCurrency) }
+                        .onSuccess { rateStatus = "Last updated: ${CurrencyRates.lastUpdated(this@MainActivity)}" }
+                        .onFailure { rateStatus = "Rate update unavailable. Check your internet connection." }
+                }
+            }
+            val onDefaultCurrencyChange: (String) -> Unit = { code ->
+                defaultCurrency = code
+                preferences.edit().putString("default_currency", code).apply()
+            }
+            val onFetchRates: () -> Unit = {
+                lifecycleScope.launch {
+                    rateStatus = "Fetching latest rates…"
+                    runCatching { CurrencyRates.refreshLatest(this@MainActivity, defaultCurrency) }
+                        .onSuccess { rateStatus = "Last updated: ${CurrencyRates.lastUpdated(this@MainActivity)}" }
+                        .onFailure { rateStatus = "Could not fetch rates. Check your internet connection." }
+                }
+            }
             var accentName by remember { mutableStateOf(preferences.getString("accent_color", "Green") ?: "Green") }
             val accent = accentColor(accentName)
             val dark = when (themeMode) {
@@ -696,7 +717,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, { if (workbookStatus.startsWith("Choose a folder")) showWorkbookSetup = true else onDataChanged() }, appLockEnabled, onAppLockChange, profileName, defaultCurrency, onDefaultCurrencyChange, rateStatus, onFetchRates, onResetAppData = {
                                 resetSetupInProgress = true
                                 onResetAppData {
                                     resetSetupInProgress = true
@@ -766,7 +787,7 @@ private fun TrackPenseApp(
                                 }
                             }
                             AppTab.INSIGHTS -> InsightsScreen(Modifier, transactions, income, expenses, investments, investmentValuations, debtValuations)
-                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, onResetAppData = {
+                            AppTab.SETTINGS -> SettingsScreen(Modifier, themeMode, onThemeChange, accentName, onAccentChange, workbookStatus, onChooseFolder, onDataChanged, appLockEnabled, onAppLockChange, profileName, defaultCurrency, onDefaultCurrencyChange, rateStatus, onFetchRates, onResetAppData = {
                                 resetSetupInProgress = true
                                 onResetAppData {
                                     resetSetupInProgress = true
@@ -2356,7 +2377,7 @@ private fun InsightLine(label: String, value: String) {
 }
 
 @Composable
-private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, accentName: String, onAccentChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit, profileName: String, onResetAppData: () -> Unit) {
+private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange: (String) -> Unit, accentName: String, onAccentChange: (String) -> Unit, syncMessage: String, onChooseFolder: () -> Unit, onSyncWorkbook: () -> Unit, appLockEnabled: Boolean, onAppLockChange: (Boolean) -> Unit, profileName: String, defaultCurrency: String, onDefaultCurrencyChange: (String) -> Unit, rateStatus: String, onFetchRates: () -> Unit, onResetAppData: () -> Unit) {
     var showResetConfirmation by remember { mutableStateOf(false) }
     LazyColumn(
         modifier.fillMaxSize(),
@@ -2412,6 +2433,34 @@ private fun SettingsScreen(modifier: Modifier, themeMode: String, onThemeChange:
                                 shape = SegmentedButtonDefaults.itemShape(index, 3)
                             ) { Text(mode, maxLines = 1) }
                         }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
+                var currencyExpanded by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Currency", fontWeight = FontWeight.SemiBold)
+                    Text("Default currency used for your financial summaries and converted transaction values.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    ExposedDropdownMenuBox(expanded = currencyExpanded, onExpandedChange = { currencyExpanded = it }) {
+                        OutlinedTextField(
+                            value = CurrencyRates.supported.firstOrNull { it.code == defaultCurrency }?.let { "${it.code} · ${it.name}" } ?: defaultCurrency,
+                            onValueChange = {}, readOnly = true, label = { Text("Default currency") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currencyExpanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp)
+                        )
+                        ExposedDropdownMenu(expanded = currencyExpanded, onDismissRequest = { currencyExpanded = false }) {
+                            CurrencyRates.supported.forEach { item ->
+                                DropdownMenuItem(text = { Text("${item.code} · ${item.name}") }, onClick = { onDefaultCurrencyChange(item.code); currencyExpanded = false })
+                            }
+                        }
+                    }
+                    Text(rateStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = onFetchRates, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.CurrencyExchange, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Fetch latest conversion rates")
                     }
                 }
             }
