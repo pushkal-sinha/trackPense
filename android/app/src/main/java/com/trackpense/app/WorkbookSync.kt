@@ -823,23 +823,21 @@ object WorkbookSync {
         }
     }
 
-    private fun calculateAccountBalances(
-        accounts: List<AccountEntity>,
-        transactions: List<TransactionEntity>
-    ): Map<String, Double> {
+    private suspend fun calculateAccountBalances(context: Context, accounts: List<AccountEntity>, transactions: List<TransactionEntity>): Map<String, Double> {
         val balances = accounts.associate { it.accountId to it.openingBalance }.toMutableMap()
-        val accountIdsByName = accounts.associate { it.accountName.trim().lowercase() to it.accountId }
+        val accountByName = accounts.associateBy { it.accountName.trim().lowercase() }
         transactions.forEach { transaction ->
-            val sourceId = accountIdsByName[transaction.accountName.trim().lowercase()]
+            val source = accountByName[transaction.accountName.trim().lowercase()]
+            val sourceAmount = source?.let { convertAmount(context, transaction.amount, transaction.currency, it.currency, transaction.transactionDate) }
             when (transaction.transactionType.lowercase()) {
-                "income" -> if (sourceId != null) balances[sourceId] = (balances[sourceId] ?: 0.0) + transaction.amount
-                "expense", "investment" -> if (sourceId != null) balances[sourceId] = (balances[sourceId] ?: 0.0) - transaction.amount
+                "income" -> if (source != null && sourceAmount != null) balances[source.accountId] = (balances[source.accountId] ?: 0.0) + sourceAmount
+                "expense", "investment" -> if (source != null && sourceAmount != null) balances[source.accountId] = (balances[source.accountId] ?: 0.0) - sourceAmount
                 "transfer" -> {
-                    if (sourceId != null) balances[sourceId] = (balances[sourceId] ?: 0.0) - transaction.amount
-                    val targetName = Regex("To:\\s*(.*?)\\s*(?:·|$)", RegexOption.IGNORE_CASE)
-                        .find(transaction.notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-                    val targetId = accountIdsByName[targetName.lowercase()]
-                    if (targetId != null) balances[targetId] = (balances[targetId] ?: 0.0) + transaction.amount
+                    if (source != null && sourceAmount != null) balances[source.accountId] = (balances[source.accountId] ?: 0.0) - sourceAmount
+                    val targetName = Regex("To:\\s*(.*?)\\s*(?:·|$)", RegexOption.IGNORE_CASE).find(transaction.notes)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    val target = accountByName[targetName.lowercase()]
+                    val targetAmount = target?.let { convertAmount(context, transaction.amount, transaction.currency, it.currency, transaction.transactionDate) }
+                    if (target != null && targetAmount != null) balances[target.accountId] = (balances[target.accountId] ?: 0.0) + targetAmount
                 }
             }
         }
