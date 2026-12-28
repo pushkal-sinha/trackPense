@@ -739,9 +739,9 @@ private fun TrackPenseApp(
                                 dao.deleteInvestment(holding.investmentId)
                                 onDataChanged()
                             } }) { holding, value, date -> scope.launch {
-                                val stamp = LocalDateTime.now().toString(); val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
+                                val stamp = LocalDateTime.now().toString(); val latest = (investmentValuations.filter { it.investmentId == holding.investmentId } + InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
                                 dao.updateInvestmentValue(holding.investmentId, latest.value, stamp)
-                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, createdAt = stamp)); onDataChanged()
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = date, value = value, currency = holding.currency, createdAt = stamp)); onDataChanged()
                             } }
                             AppTab.DEBTS -> DebtsScreen(Modifier, debts, debtValuations, onAdd = { showDebt = true }, onDelete = { debt -> scope.launch { dao.deleteDebt(debt.debtId); onDataChanged() } }, onUpdate = { debt, amount, date -> scope.launch {
                                 val stamp = LocalDateTime.now().toString(); val latest = (debtValuations.filter { it.debtId == debt.debtId } + DebtValuationEntity(debtId = debt.debtId, asOnDate = date, outstandingAmount = amount, createdAt = stamp)).maxByOrNull { it.asOnDate }!!
@@ -2036,8 +2036,8 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
                         Column { Text(holding.name, fontWeight = FontWeight.SemiBold); Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall) }
                     }
                     Text(holding.category, color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Text("Invested: " + moneyFormat().format(holding.initialInvestedAmount))
-                    Text("Current: " + moneyFormat().format(holding.currentValue))
+                    Text("Invested: " + formatCurrencyAmount(holding.initialInvestedAmount, holding.currency))
+                    Text("Current: " + formatCurrencyAmount(holding.currentValue, holding.currency))
                     Text("As on: " + (valuations.filter { it.investmentId == holding.investmentId }.maxByOrNull { it.asOnDate }?.asOnDate ?: holding.updatedAt.take(10)), color = Muted, style = MaterialTheme.typography.bodySmall)
                     Text("P/L: " + moneyFormat().format(holding.currentValue - holding.initialInvestedAmount), color = if (holding.currentValue >= holding.initialInvestedAmount) Green else Red)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2059,6 +2059,12 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+private fun formatCurrencyAmount(amount: Double, currencyCode: String): String {
+    val currency = runCatching { Currency.getInstance(currencyCode) }.getOrNull()
+    val formatted = runCatching { NumberFormat.getCurrencyInstance().apply { if (currency != null) this.currency = currency }.format(amount) }.getOrDefault("$currencyCode ${"%.2f".format(amount)}")
+    return formatted
+}
+
 @Composable
 private fun CurrencyField(currency: String, onCurrencyChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -2117,7 +2123,7 @@ private fun AddInvestmentDialog(onDismiss: () -> Unit, onSave: (String, String, 
 private fun UpdateHoldingValueDialog(holding: InvestmentEntity, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
     var value by remember(holding.investmentId) { mutableStateOf(holding.currentValue.toString()) }
     var date by remember(holding.investmentId) { mutableStateOf(LocalDate.now().toString()) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true); OutlinedTextField(date, { date = it }, label = { Text("As on date (YYYY-MM-DD)") }, singleLine = true) } }, confirmButton = { Button(onClick = { val amount = value.toDoubleOrNull(); if (amount != null && amount >= 0 && runCatching { LocalDate.parse(date) }.isSuccess) onSave(amount, date) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Update current value · ${holding.currency}") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedTextField(value, { value = it }, label = { Text(holding.name + " current value (${holding.currency})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true); OutlinedTextField(date, { date = it }, label = { Text("As on date (YYYY-MM-DD)") }, singleLine = true) } }, confirmButton = { Button(onClick = { val amount = value.toDoubleOrNull(); if (amount != null && amount >= 0 && runCatching { LocalDate.parse(date) }.isSuccess) onSave(amount, date) }) { Text("Save") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 @Composable
 private fun DebtsScreen(modifier: Modifier, debts: List<DebtEntity>, valuations: List<DebtValuationEntity>, onAdd: () -> Unit, onDelete: (DebtEntity) -> Unit, onUpdate: (DebtEntity, Double, String) -> Unit, onRepay: (DebtEntity, Double) -> Unit) {
@@ -2833,6 +2839,7 @@ private fun SetupWizard(
     var investmentCategory by remember { mutableStateOf("Mutual Fund") }
     var invested by remember { mutableStateOf("") }
     var current by remember { mutableStateOf("") }
+    var investmentCurrency by remember { mutableStateOf("INR") }
     var debtName by remember { mutableStateOf("") }
     var debtType by remember { mutableStateOf("Home Loan") }
     var debtTypeExpanded by remember { mutableStateOf(false) }
@@ -2878,16 +2885,17 @@ private fun SetupWizard(
                         Text("Add investments you already hold. You can skip this if you want to start later.")
                         OutlinedTextField(investmentName, { investmentName = it }, label = { Text("Investment / fund name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(investmentCategory, { investmentCategory = it }, label = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(invested, { invested = it }, label = { Text("Amount invested (₹)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(current, { current = it }, label = { Text("Current value (₹)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        CurrencyField(investmentCurrency, { investmentCurrency = it })
+                        OutlinedTextField(invested, { invested = it }, label = { Text("Amount invested ($investmentCurrency)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(current, { current = it }, label = { Text("Current value ($investmentCurrency)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedButton(onClick = {
                             val principal = invested.toDoubleOrNull()
                             val value = current.toDoubleOrNull() ?: principal
                             if (investmentName.isNotBlank() && principal != null && value != null) scope.launch {
                                 val stamp = LocalDateTime.now().toString()
-                                val holding = InvestmentEntity(name = investmentName.trim(), category = investmentCategory.ifBlank { "Other" }, initialInvestedAmount = principal, currentValue = value, createdAt = stamp, updatedAt = stamp)
+                                val holding = InvestmentEntity(name = investmentName.trim(), category = investmentCategory.ifBlank { "Other" }, initialInvestedAmount = principal, currentValue = value, currency = investmentCurrency, createdAt = stamp, updatedAt = stamp)
                                 dao.insertInvestment(holding)
-                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = value, createdAt = stamp))
+                                dao.insertInvestmentValuation(InvestmentValuationEntity(investmentId = holding.investmentId, asOnDate = LocalDate.now().toString(), value = value, currency = investmentCurrency, createdAt = stamp))
                                 investmentName = ""; invested = ""; current = ""; message = "Investment added."
                             } else message = "Enter a name and valid invested/current values."
                         }, modifier = Modifier.fillMaxWidth()) { Text("Add investment") }
