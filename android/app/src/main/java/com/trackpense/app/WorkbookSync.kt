@@ -228,6 +228,7 @@ object WorkbookSync {
                                 updatedAt = now,
                                 transactionType = typeFromColumns,
                                 amount = transactionAmount,
+                                currency = row.string(20).ifBlank { "INR" },
                                 accountId = localAccounts.values.firstOrNull { it.accountName == accountName }?.accountId ?: "default",
                                 accountName = accountName.ifBlank { "Cash" },
                                 category = category.ifBlank { "Other" },
@@ -530,7 +531,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Start Here"), 0, listOf("TrackPense Finance Tracker","Choose this folder in TrackPense Settings to keep the workbook in sync."))
         ensureHeader(book.getSheet("Dashboard"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Accounts"), 2, listOf("Account Name","Institution","Account Type","Currency","Opening Balance (₹)","Current Balance (calculated)","Notes","TrackPense ID","Updated At","Snapshot"))
-        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (₹)"))
+        ensureHeader(book.getSheet("Transactions"), 2, listOf("Date","Month","Year","Description","Category","Subcategory","Income (₹)","Expense (₹)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency"))
         ensureHeader(book.getSheet("Transfers"), 2, listOf("Date","From Account","To Account","Amount (₹)","Transfer Fee (₹)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot"))
         ensureHeader(book.getSheet("Investments"), 2, listOf("Date","Investment / Fund","Type","Platform","Folio / Account","Contribution (₹)","Redemption (₹)","Units","Latest Value (₹)","Benchmark / Goal","Notes","TrackPense ID","Updated At","Snapshot","Investment ID"))
         ensureHeader(book.getSheet("Debts"), 2, listOf("Debt Name","Direction","Person / Institution","Original Amount (₹)","Outstanding (₹)","Start Date","Due Date","Interest Rate %","Notes","TrackPense ID","Updated At","Snapshot","Debt Type"))
@@ -877,7 +878,7 @@ object WorkbookSync {
             row.text(8,item.accountName); row.text(9,item.paymentMethod); row.text(11,if(item.isRecurring) "Yes" else "No")
             row.text(12,item.notes); row.text(13,item.referenceNumber); row.text(14,item.transactionId); row.text(15,item.updatedAt)
             row.text(17,item.transactionType); row.text(18,item.investmentId.orEmpty())
-            row.num(19,item.amount)
+            row.num(19,item.amount); row.text(20,item.currency)
             row.text(16,hash(transactionValues(row)))
         }
     }
@@ -1115,7 +1116,11 @@ object WorkbookSync {
         )
         // Preserve the previous snapshot format for existing workbooks until their rows
         // have been rewritten with the canonical Amount column.
-        return if (row.string(19).isBlank()) legacyValues else legacyValues + row.number(19).toString()
+        return when {
+            row.string(20).isNotBlank() -> legacyValues + row.number(19).toString() + row.string(20)
+            row.string(19).isNotBlank() -> legacyValues + row.number(19).toString()
+            else -> legacyValues
+        }
     }
 
     private fun nextRow(sheet: Sheet): Int = maxOf(3, sheet.lastRowNum + 1)
