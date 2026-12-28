@@ -58,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import java.text.NumberFormat
@@ -3153,31 +3155,99 @@ private fun CombinedDateTimePickerDialog(
     val dateState = rememberDatePickerState(initialSelectedDateMillis = initial.toLocalDate().toEpochDay() * 86_400_000L)
     val timeState = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
     var selectedTab by remember { mutableIntStateOf(0) }
-    AlertDialog(
+    val configuration = LocalConfiguration.current
+    val dialogWidth = (configuration.screenWidthDp - 24).coerceAtLeast(280).coerceAtMost(560).dp
+    val selectedDate = dateState.selectedDateMillis?.let {
+        LocalDate.ofEpochDay(it / 86_400_000L)
+    } ?: initial.toLocalDate()
+    val dateLabel = selectedDate.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy"))
+    val timeLabel = LocalTime.of(timeState.hour, timeState.minute).format(DateTimeFormatter.ofPattern("hh:mm a"))
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Select date & time") },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TabRow(selectedTabIndex = selectedTab) {
-                    Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Date") })
-                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Time") })
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.width(dialogWidth).heightIn(max = (configuration.screenHeightDp - 48).coerceAtLeast(420).dp),
+            shape = RoundedCornerShape(28.dp),
+            color = cardSurfaceColor(),
+            tonalElevation = 8.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Date & time", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("Choose when this entry happened", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close date and time picker", tint = Muted)
+                    }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selectedTab == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        onClick = { selectedTab = 0 }
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("DATE", style = MaterialTheme.typography.labelSmall, color = Muted)
+                            Text(dateLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Ink)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selectedTab == 1) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        onClick = { selectedTab = 1 }
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("TIME", style = MaterialTheme.typography.labelSmall, color = Muted)
+                            Text(timeLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Ink)
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (selectedTab == 0) {
-                    DatePicker(state = dateState, showModeToggle = false)
+                    DatePicker(
+                        state = dateState,
+                        showModeToggle = false,
+                        title = null,
+                        headline = null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 } else {
-                    TimePicker(state = timeState, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Select time", style = MaterialTheme.typography.titleMedium, color = Ink)
+                        TimePicker(
+                            state = timeState,
+                            modifier = Modifier.fillMaxWidth(),
+                            layoutType = TimePickerLayoutType.Vertical
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel", color = Muted) }
+                    Button(
+                        onClick = {
+                            onConfirm(LocalDateTime.of(selectedDate, LocalTime.of(timeState.hour, timeState.minute)).toString())
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Green)
+                    ) {
+                        Text("Apply")
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val date = dateState.selectedDateMillis?.let { LocalDate.ofEpochDay(it / 86_400_000L) } ?: initial.toLocalDate()
-                onConfirm(LocalDateTime.of(date, LocalTime.of(timeState.hour, timeState.minute)).toString())
-            }) { Text("Done") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        containerColor = cardSurfaceColor()
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
