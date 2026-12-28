@@ -2070,8 +2070,9 @@ private fun InvestmentsScreen(modifier: Modifier, holdings: List<InvestmentEntit
             // Match contributions by their explicit holding ID only. Category/name
             // fallbacks can attach an initial purchase transaction and double-count it.
             val entries = transactions.filter { t ->
-                t.transactionType.equals("investment", ignoreCase = true) &&
-                    t.investmentId == holding.investmentId
+                InvestmentContributionMath.isLinkedContribution(
+                    holding.investmentId, t.investmentId, t.transactionType
+                )
             }
             val convertedEntries = mutableMapOf<String, Double>()
             entries.forEach { entry ->
