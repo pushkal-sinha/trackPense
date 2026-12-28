@@ -237,7 +237,7 @@ object WorkbookSync {
                             val item = TransactionEntity(
                                 transactionId = id,
                                 transactionDate = date,
-                                transactionTime = "12:00:00",
+                                transactionTime = WorkbookSyncValues.normalizeTime(row.string(24), "12:00") + ":00",
                                 createdAt = old?.createdAt ?: now,
                                 updatedAt = now,
                                 transactionType = typeFromColumns,
@@ -295,7 +295,7 @@ object WorkbookSync {
                         if (old == null || changed) {
                             val now = LocalDateTime.now().toString()
                             val item = TransactionEntity(
-                                transactionId = id, transactionDate = date, transactionTime = "12:00:00",
+                                transactionId = id, transactionDate = date, transactionTime = old?.transactionTime ?: "12:00:00",
                                 createdAt = old?.createdAt ?: now, updatedAt = now,
                                 transactionType = "transfer", amount = amount, currency = row.string(10).ifBlank { "INR" },
                                 accountId = localAccounts.values.firstOrNull { it.accountName == from }?.accountId ?: "default",
@@ -451,6 +451,12 @@ object WorkbookSync {
                         val category = row.string(1)
                         val amount = row.number(2)
                         val frequency = row.string(if (legacyRecurringLayout) 3 else 4)
+                        val frequencyType = when {
+                            frequency.contains("weekly", true) -> "weekly"
+                            frequency.contains("yearly", true) || frequency.contains("annual", true) -> "yearly"
+                            else -> "monthly"
+                        }
+                        val recurrenceTime = WorkbookSyncValues.normalizeTime(if (legacyRecurringLayout) "" else row.string(15), "09:00")
                         val nextDate = row.date(if (legacyRecurringLayout) 4 else 5)
                         val accountName = row.string(if (legacyRecurringLayout) 5 else 6).ifBlank { "Cash" }
                         if ((name.isBlank() && category.isBlank()) || amount <= 0.0 || nextDate.isBlank()) continue
@@ -479,6 +485,9 @@ object WorkbookSync {
                         val targetAccount = if (legacyRecurringLayout) "" else row.string(14)
                         val recurringNotes = if (legacyRecurringLayout) row.string(6).ifBlank { name } else name
                         val snapshotValues = listOf(type, amount.toString(), currency,
+                            accountName, category, recurringNotes, startDate, nextDate, frequencyType, day.toString(),
+                            active.toString(), targetAccount, investmentId.orEmpty(), investmentName, recurrenceTime)
+                        val legacySnapshotValues = listOf(type, amount.toString(), currency,
                             accountName, category, recurringNotes, startDate, nextDate, day.toString(),
                             active.toString(), targetAccount, investmentId.orEmpty(), investmentName)
                         val currentHash = hash(snapshotValues)
@@ -487,7 +496,7 @@ object WorkbookSync {
                             row.text(10, id); row.text(11, LocalDateTime.now().toString()); row.text(12, currentHash)
                         }
                         val old = localRecurring[id]
-                        val changed = snapshot.isNotBlank() && snapshot != currentHash
+                        val changed = snapshot.isNotBlank() && snapshot != currentHash && snapshot != hash(legacySnapshotValues)
                         if (changed && old != null && old.updatedAt > stamp) {
                             conflicts++; conflictIds.add(id); continue
                         }
@@ -499,6 +508,7 @@ object WorkbookSync {
                                 accountId = localAccounts.values.firstOrNull { it.accountName.equals(accountName, true) }?.accountId ?: "default",
                                 accountName = accountName, category = category.ifBlank { "Other" },
                                 notes = recurringNotes, startDate = startDate, nextDueDate = nextDate, recurrenceDay = day,
+                                recurrenceFrequency = frequencyType, recurrenceTime = recurrenceTime,
                                 targetAccount = targetAccount, investmentId = investmentId, investmentName = investmentName,
                                 isActive = active, createdAt = old?.createdAt ?: now, updatedAt = now
                             )
@@ -585,7 +595,7 @@ object WorkbookSync {
                         if (old == null || changed) {
                             val now = LocalDateTime.now().toString()
                             val item = TransactionEntity(
-                                transactionId = id, transactionDate = date, transactionTime = "12:00:00",
+                                transactionId = id, transactionDate = date, transactionTime = old?.transactionTime ?: "12:00:00",
                                 createdAt = old?.createdAt ?: now, updatedAt = now,
                                 transactionType = "investment",
                                 amount = if (contribution > 0.0) contribution else redemption,
@@ -679,7 +689,7 @@ object WorkbookSync {
                     val categoryHeader = book.getSheet("Category Analysis").getRow(2) ?: book.getSheet("Category Analysis").createRow(2)
                     listOf("Category","Annual Spend ($defaultCurrency)","Share of Expenses","Monthly Average ($defaultCurrency)","Notes / Budget ($defaultCurrency)").forEachIndexed { index, label -> categoryHeader.getCell(index)?.setCellValue(label) ?: categoryHeader.createCell(index).setCellValue(label) }
                     val txHeader = transactionSheet.getRow(2) ?: transactionSheet.createRow(2)
-                    listOf("Date","Month","Year","Description","Category","Subcategory","Income (Original)","Expense (Original)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency","Converted Income ($defaultCurrency)","Converted Expense ($defaultCurrency)","Reporting Currency").forEachIndexed { index, label -> txHeader.getCell(index)?.setCellValue(label) ?: txHeader.createCell(index).setCellValue(label) }
+                    listOf("Date","Month","Year","Description","Category","Subcategory","Income (Original)","Expense (Original)","Account","Payment Method","Need / Want","Recurring?","Notes","Reference","TrackPense ID","Updated At","Snapshot","Type","Investment ID","Amount (Original)","Currency","Converted Income ($defaultCurrency)","Converted Expense ($defaultCurrency)","Reporting Currency","Transaction Time (HH:mm)").forEachIndexed { index, label -> txHeader.getCell(index)?.setCellValue(label) ?: txHeader.createCell(index).setCellValue(label) }
                     val transfersHeader = transferSheet.getRow(2) ?: transferSheet.createRow(2)
                     listOf("Date","From Account","To Account","Amount (Original)","Transfer Fee (Original)","Reference / Purpose","Notes","TrackPense ID","Updated At","Snapshot","Currency").forEachIndexed { index, label -> transfersHeader.getCell(index)?.setCellValue(label) ?: transfersHeader.createCell(index).setCellValue(label) }
                     val investmentsHeader = book.getSheet("Investments").getRow(2) ?: book.getSheet("Investments").createRow(2)
@@ -818,7 +828,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Expense Total (₹)"))
         ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
-        ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account"))
+        ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account","Recurrence Time (HH:mm)"))
     }
 
     private fun ensureSheets(book: Workbook) {
@@ -1169,6 +1179,7 @@ object WorkbookSync {
                 row.text(21, ""); row.text(22, "")
             }
             row.text(23, defaultCurrency)
+            row.text(24, item.transactionTime.take(5))
             row.text(16,hash(transactionValues(row)))
         }
     }
@@ -1381,7 +1392,7 @@ object WorkbookSync {
     }
 
     private fun writeRecurring(sheet: Sheet, items: List<RecurringTransactionEntity>) {
-        ensureHeader(sheet, 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account"))
+        ensureHeader(sheet, 2, listOf("Name","Category","Amount (Original)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account","Recurrence Time (HH:mm)"))
         val byId = mutableMapOf<String, Row>()
         for (i in 3..sheet.lastRowNum) sheet.getRow(i)?.let { row ->
             row.string(10).takeIf { it.isNotBlank() }?.let { byId[it] = row }
@@ -1390,16 +1401,20 @@ object WorkbookSync {
             val row = byId[item.recurringId] ?: sheet.createRow(nextRow(sheet))
             row.text(0, item.notes.ifBlank { item.category }); row.text(1, item.category)
             row.num(2, item.amount); row.text(3, item.currency)
-            row.text(4, "Monthly · day ${item.recurrenceDay}"); row.text(5, item.nextDueDate)
+            row.text(4, when (item.recurrenceFrequency.lowercase()) {
+                "weekly" -> "Weekly"
+                "yearly" -> "Yearly"
+                else -> "Monthly · day ${item.recurrenceDay}"
+            }); row.text(5, item.nextDueDate)
             row.text(6, item.accountName)
             row.text(7, "${item.transactionType} · ${if (item.isActive) "Active" else "Paused"}")
             row.text(8, item.investmentId.orEmpty()); row.text(9, item.investmentName)
             row.text(10, item.recurringId); row.text(11, item.updatedAt)
-            row.text(13, item.startDate); row.text(14, item.targetAccount)
+            row.text(13, item.startDate); row.text(14, item.targetAccount); row.text(15, item.recurrenceTime)
             row.text(12, hash(listOf(item.transactionType, item.amount.toString(), item.currency,
                 item.accountName, item.category, row.string(0), item.startDate, item.nextDueDate,
-                item.recurrenceDay.toString(), item.isActive.toString(), item.targetAccount,
-                item.investmentId.orEmpty(), item.investmentName)))
+                item.recurrenceFrequency, item.recurrenceDay.toString(), item.isActive.toString(), item.targetAccount,
+                item.investmentId.orEmpty(), item.investmentName, item.recurrenceTime)))
         }
     }
 
@@ -1548,8 +1563,9 @@ object WorkbookSync {
         // Preserve the previous snapshot format for existing workbooks until their rows
         // have been rewritten with the canonical Amount column.
         return when {
-            row.string(20).isNotBlank() -> legacyValues + row.number(19).toString() + row.string(20)
-            row.string(19).isNotBlank() -> legacyValues + row.number(19).toString()
+            row.string(20).isNotBlank() -> legacyValues + row.number(19).toString() + row.string(20) + row.string(24)
+            row.string(19).isNotBlank() -> legacyValues + row.number(19).toString() + row.string(24)
+            row.string(24).isNotBlank() -> legacyValues + row.string(24)
             else -> legacyValues
         }
     }
