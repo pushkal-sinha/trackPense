@@ -717,7 +717,7 @@ private fun TrackPenseApp(
                                 onDeleteTransaction = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } },
                                 onUpdateTransaction = { updated -> scope.launch {
                                     val stamp = LocalDateTime.now().toString()
-                                    val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp) else null
+                                    val linkedId = if (updated.transactionType == "investment") ensureInvestmentHolding(dao, updated.investmentId, updated.category, updated.currency, updated.transactionDate, stamp, updated.merchantOrPayee) else null
                                     dao.insertTransaction(updated.copy(investmentId = linkedId, updatedAt = stamp, synced = false)); onDataChanged()
                                 } })
                             AppTab.ACTIVITY -> ActivityScreen(Modifier, transactions, accounts, investmentHoldings, initialAccount = activityAccount, onDelete = { t -> scope.launch { dao.recordDeletedTransaction(DeletedTransactionEntity(t.transactionId, LocalDateTime.now().toString())); dao.deleteTransaction(t.transactionId); onDataChanged() } }, onUpdate = { updated -> scope.launch {
@@ -1023,17 +1023,17 @@ private fun TrackPenseApp(
     }
 
     if (showEntry) {
-        TransactionDialog(accounts = accounts, holdings = investmentHoldings, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date, currency, investmentId ->
+        TransactionDialog(accounts = accounts, holdings = investmentHoldings, onDismiss = { showEntry = false }, onSave = { type, amount, category, account, target, note, date, currency, investmentId, holdingName ->
             scope.launch {
                 val stamp = LocalDateTime.now().toString()
-                val linkedInvestmentId = if (type == "investment") ensureInvestmentHolding(dao, investmentId, category, currency, date, stamp) else null
+                val linkedInvestmentId = if (type == "investment") ensureInvestmentHolding(dao, investmentId, category, currency, date, stamp, holdingName) else null
                 dao.insertTransaction(
                     TransactionEntity(
                         transactionDate = date,
                         transactionTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                         createdAt = stamp, updatedAt = stamp, transactionType = type,
                         amount = amount, currency = currency, accountName = account, category = category, investmentId = linkedInvestmentId,
-                        merchantOrPayee = category, notes = if (type == "transfer") transferNotes(target, note) else note
+                        merchantOrPayee = if (type == "investment") holdingName else category, notes = if (type == "transfer") transferNotes(target, note) else note
                     )
                 )
                 showEntry = false
@@ -1749,7 +1749,7 @@ private fun HomeScreen(
         TransactionDialog(accounts = accounts, holdings = holdings, onDismiss = { recentEditTarget = null }, initial = transaction, onSave = { type, amount, category, account, target, note, date, currency, investmentId ->
             onUpdateTransaction(transaction.copy(
                 transactionDate = date, transactionType = type, amount = amount, currency = currency, category = category,
-                merchantOrPayee = category, investmentId = investmentId,
+                merchantOrPayee = if (type == "investment") holdingName else category, investmentId = investmentId,
                 accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: transaction.accountId,
                 accountName = account,
                 notes = if (type == "transfer") transferNotes(target, note) else note
@@ -3278,7 +3278,7 @@ private fun EmptyState(title: String, subtitle: String) {
 @Composable
 private fun TransactionDialog(
     accounts: List<AccountEntity>, holdings: List<InvestmentEntity> = emptyList(), onDismiss: () -> Unit,
-    onSave: (String, Double, String, String, String, String, String, String, String?) -> Unit,
+    onSave: (String, Double, String, String, String, String, String, String, String?, String) -> Unit,
     initial: TransactionEntity? = null
 ) {
     var type by remember { mutableStateOf(initial?.transactionType ?: "expense") }
@@ -3300,7 +3300,9 @@ private fun TransactionDialog(
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var selectedInvestmentId by remember(initial?.transactionId, holdings) { mutableStateOf(initial?.investmentId) }
+    var selectedInvestmentId by remember(initial?.transactionId, holdings) { mutableStateOf(initial?.investmentId ?: CREATE_NEW_INVESTMENT_ID) }
+    var newHoldingName by remember(initial?.transactionId) { mutableStateOf(if (initial?.investmentId != null) initial.merchantOrPayee else "") }
+    var holdingExpanded by remember { mutableStateOf(false) }
 
     val categories = transactionCategories(type)
     LaunchedEffect(type) {
@@ -3311,6 +3313,7 @@ private fun TransactionDialog(
         }
     }
     val selectedHolding = holdings.firstOrNull { it.investmentId == selectedInvestmentId }
+    val creatingNewHolding = type == "investment" && selectedInvestmentId == CREATE_NEW_INVESTMENT_ID
     val resolvedCategory = if (type == "investment") category else if (category == "Other") customCategory.trim() else category
     val validAmount = amount.toDoubleOrNull()?.let { it > 0 } == true
     val validDate = runCatching { LocalDate.parse(date) }.isSuccess
@@ -3450,26 +3453,37 @@ private fun TransactionDialog(
                     }
                 }
                 if (type == "investment") {
-                    Text("Choose the investment type. TrackPense will create and link its holding automatically.", color = Green, style = MaterialTheme.typography.labelMedium)
-                    ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
-                        OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
+                    Text("Select an existing investment or create a new holding. Transactions are linked by investment ID.", color = Green, style = MaterialTheme.typography.labelMedium)
+                    ExposedDropdownMenuBox(expanded = holdingExpanded, onExpandedChange = { holdingExpanded = it }) {
+                        OutlinedTextField(selectedHolding?.name ?: if (creatingNewHolding) "Create new holding" else "Choose holding", {}, readOnly = true,
+                            label = { Text("Investment holding") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(holdingExpanded) },
                             modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
-                        ExposedDropdownMenu(
+                        ExposedDropdownMenu(expanded = holdingExpanded, onDismissRequest = { holdingExpanded = false },
                             modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
-                            expanded = categoryExpanded,
-                            onDismissRequest = { categoryExpanded = false },
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 5.dp,
-                            shadowElevation = 8.dp
-                        ) {
-                            categories.forEach { item -> DropdownMenuItem(
-                                text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } },
-                                colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface),
-                                onClick = { category = item; selectedInvestmentId = null; categoryExpanded = false }
-                            ) }
+                            shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                            DropdownMenuItem(text = { Text("+ Create new holding") }, onClick = { selectedInvestmentId = CREATE_NEW_INVESTMENT_ID; newHoldingName = ""; holdingExpanded = false })
+                            holdings.filterNot { it.isArchived }.forEach { holding ->
+                                DropdownMenuItem(text = { Column { Text(holding.name); Text(holding.category + " · " + holding.currency, color = Muted, style = MaterialTheme.typography.bodySmall) } },
+                                    onClick = { selectedInvestmentId = holding.investmentId; category = holding.category; currency = holding.currency; newHoldingName = holding.name; holdingExpanded = false })
+                            }
                         }
+                    }
+                    if (creatingNewHolding) {
+                        ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
+                            OutlinedTextField(category, {}, readOnly = true, label = { Text("Investment type") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
+                                modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
+                            ExposedDropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false },
+                                modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
+                                shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                                categories.forEach { item -> DropdownMenuItem(
+                                    text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(categoryIcon(item), null, tint = Green); Spacer(Modifier.width(10.dp)); Text(item) } },
+                                    onClick = { category = item; categoryExpanded = false }
+                                ) }
+                            }
+                        }
+                        OutlinedTextField(newHoldingName, { newHoldingName = it }, label = { Text("New holding name") },
+                            placeholder = { Text("e.g. HDFC Nifty 50 Index Fund") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), singleLine = true)
                     }
                 } else {
                     ExposedDropdownMenuBox(expanded = categoryExpanded, onExpandedChange = { categoryExpanded = it }) {
@@ -3552,8 +3566,8 @@ private fun TransactionDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank()) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment" && selectedHolding?.category.equals(resolvedCategory, true)) selectedInvestmentId else null) },
-                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
+            Button(onClick = { if (validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (!creatingNewHolding || newHoldingName.isNotBlank())) onSave(type, amount.toDouble(), resolvedCategory, account, if (type == "transfer" && externalTransfer) "External: $target" else target, note, date, currency, if (type == "investment") selectedInvestmentId else null, if (type == "investment") (selectedHolding?.name ?: newHoldingName.trim()) else "") },
+                enabled = validAmount && validDate && validAccount && resolvedCategory.isNotBlank() && (!creatingNewHolding || newHoldingName.isNotBlank()), shape = RoundedCornerShape(14.dp)) {
                 Text(if (initial == null) "Save transaction" else "Save changes")
             }
         },
