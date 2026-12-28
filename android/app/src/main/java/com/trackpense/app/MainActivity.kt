@@ -1240,8 +1240,8 @@ private fun RecurringTransactionDialog(
     val creatingNewHolding = type == "investment" && selectedInvestmentId == CREATE_NEW_INVESTMENT_ID
     LaunchedEffect(type) {
         if (category !in categories) category = categories.first()
-        if (type != "investment") selectedInvestmentId = null
-        else if (selectedInvestmentId == null) selectedInvestmentId = CREATE_NEW_INVESTMENT_ID
+        if (type != "investment") selectedInvestmentId = CREATE_NEW_INVESTMENT_ID
+        else if (selectedInvestmentId.isBlank()) selectedInvestmentId = CREATE_NEW_INVESTMENT_ID
     }
     var account by remember(initial?.recurringId) { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName.orEmpty()) }
     var target by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount ?: accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()) }
@@ -3310,7 +3310,7 @@ private fun TransactionDialog(
         if (category !in categories) {
             category = categories.first()
             customCategory = ""
-            selectedInvestmentId = null
+            if (type != "investment") selectedInvestmentId = CREATE_NEW_INVESTMENT_ID
         }
     }
     val selectedHolding = holdings.firstOrNull { it.investmentId == selectedInvestmentId }
