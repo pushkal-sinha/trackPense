@@ -128,7 +128,7 @@ private enum class AppTab(val label: String) {
     HOME("Home"), INSIGHTS("Analytics"), ACTIVITY("Transactions"), RECURRING("Recurring"), ACCOUNTS("Accounts"), ASSETS("Assets"), INVESTMENTS("Investments"), DEBTS("Debts"), CURRENCY_RATES("Conversion rates"), SETTINGS("Settings")
 }
 
-private fun categoryIcon(category: String) = when (category.lowercase()) {
+private fun categoryIcon(category: String) = when (category.trim().lowercase(Locale.ROOT)) {
     "food & dining" -> Icons.Default.Restaurant
     "groceries" -> Icons.Default.ShoppingBasket
     "shopping" -> Icons.Default.ShoppingBag
@@ -485,7 +485,7 @@ private fun TrackPenseApp(
             val counts = schedules.map { schedule ->
                 var due = LocalDate.parse(schedule.nextDueDate)
                 var count = 0
-                while (!due.isAfter(today)) { count++; due = nextMonthlyOccurrence(due, schedule.recurrenceDay) }
+                while (!due.isAfter(today)) { count++; due = nextOccurrence(due, schedule.recurrenceFrequency, schedule.recurrenceDay) }
                 schedule to count
             }
             recurringCatchUpTotal = counts.sumOf { it.second }
@@ -500,14 +500,14 @@ private fun TrackPenseApp(
                         val linkedInvestmentId = if (current.transactionType == "investment") ensureInvestmentHolding(dao, current.investmentId, current.category, current.currency, due.toString(), stamp, current.investmentName) else null
                         dao.insertTransaction(TransactionEntity(
                             transactionId = current.recurringId + "_" + due.toString(),
-                            transactionDate = due.toString(), transactionTime = "09:00:00",
+                            transactionDate = due.toString(), transactionTime = current.recurrenceTime + ":00",
                             createdAt = stamp, updatedAt = stamp, transactionType = current.transactionType,
                             amount = current.amount, currency = current.currency,
                             accountId = current.accountId, accountName = current.accountName,
                             category = current.category, merchantOrPayee = current.category, investmentId = linkedInvestmentId,
                             notes = transactionNotes, isRecurring = true, recurrenceRule = current.recurringId
                         ))
-                        val next = nextMonthlyOccurrence(due, current.recurrenceDay)
+                        val next = nextOccurrence(due, current.recurrenceFrequency, current.recurrenceDay)
                         current = current.copy(nextDueDate = next.toString(), updatedAt = stamp)
                         dao.insertRecurringTransaction(current)
                         due = next
@@ -740,13 +740,24 @@ private fun TrackPenseApp(
                                 dao.insertRecurringTransaction(item.copy(investmentId = linkedId)); onDataChanged()
                             } }, onToggle = { item -> scope.launch { run {
                                 val activating = !item.isActive
-                                val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceDay)
+                                val resumeDate = nextOccurrenceOnOrAfter(LocalDate.now(), item.recurrenceFrequency, LocalDate.parse(item.startDate), item.recurrenceDay)
                                 dao.insertRecurringTransaction(item.copy(
                                     isActive = activating,
                                     nextDueDate = if (activating) resumeDate.toString() else item.nextDueDate,
                                     updatedAt = LocalDateTime.now().toString()
                                 ))
-                            } } }, onDelete = { item -> scope.launch { dao.deleteRecurringTransaction(item.recurringId) } })
+                            } } }, onDelete = { item, deleteExisting -> scope.launch {
+                                if (deleteExisting) {
+                                    val related = dao.transactionsForRecurrence(item.recurringId)
+                                    val stamp = LocalDateTime.now().toString()
+                                    related.forEach { tx ->
+                                        dao.recordDeletedTransaction(DeletedTransactionEntity(tx.transactionId, stamp))
+                                        dao.deleteTransaction(tx.transactionId)
+                                    }
+                                }
+                                dao.deleteRecurringTransaction(item.recurringId)
+                                onDataChanged()
+                            } })
                             AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, transactions, { showInvestment = true }, { holding -> scope.launch {
@@ -1146,6 +1157,16 @@ private fun nextMonthlyOccurrence(current: LocalDate, recurrenceDay: Int): Local
     val month = YearMonth.from(current).plusMonths(1)
     return month.atDay(recurrenceDay.coerceIn(1, month.lengthOfMonth()))
 }
+private fun nextOccurrence(current: LocalDate, frequency: String, recurrenceDay: Int): LocalDate = when (frequency.lowercase(Locale.ROOT)) {
+    "weekly" -> current.plusWeeks(1)
+    "yearly" -> current.plusYears(1)
+    else -> nextMonthlyOccurrence(current, recurrenceDay)
+}
+private fun nextOccurrenceOnOrAfter(today: LocalDate, frequency: String, startDate: LocalDate, recurrenceDay: Int): LocalDate {
+    var candidate = startDate
+    while (candidate.isBefore(today)) candidate = nextOccurrence(candidate, frequency, recurrenceDay)
+    return candidate
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1156,7 +1177,7 @@ private fun RecurringScreen(
     holdings: List<InvestmentEntity>,
     onSave: (RecurringTransactionEntity) -> Unit,
     onToggle: (RecurringTransactionEntity) -> Unit,
-    onDelete: (RecurringTransactionEntity) -> Unit
+    onDelete: (RecurringTransactionEntity, Boolean) -> Unit
 ) {
     var editing by remember { mutableStateOf<RecurringTransactionEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -1213,8 +1234,13 @@ private fun RecurringScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Delete recurring transaction?") },
-            text = { Text("Transactions already created will remain in your activity. Only future automatic entries will stop.") },
-            confirmButton = { TextButton(onClick = { onDelete(item); deleteTarget = null }, colors = ButtonDefaults.textButtonColors(contentColor = Red)) { Text("Delete") } },
+            text = { Text("Choose whether to remove transactions already generated by this schedule.") },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { onDelete(item, true); deleteTarget = null }, colors = ButtonDefaults.textButtonColors(contentColor = Red)) { Text("Delete all related transactions") }
+                    TextButton(onClick = { onDelete(item, false); deleteTarget = null }) { Text("Preserve existing transactions") }
+                }
+            },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
         )
     }
@@ -1256,12 +1282,15 @@ private fun RecurringTransactionDialog(
     var account by remember(initial?.recurringId) { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName.orEmpty()) }
     var target by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount ?: accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()) }
     var date by remember(initial?.recurringId) { mutableStateOf(initial?.startDate ?: LocalDate.now().toString()) }
+    var time by remember(initial?.recurringId) { mutableStateOf(initial?.recurrenceTime ?: "09:00") }
+    var frequency by remember(initial?.recurringId) { mutableStateOf(initial?.recurrenceFrequency ?: "monthly") }
+    var frequencyExpanded by remember { mutableStateOf(false) }
     var note by remember(initial?.recurringId) { mutableStateOf(initial?.notes ?: "") }
     var typeExpanded by remember { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
-    val validDate = runCatching { LocalDate.parse(date); true }.getOrDefault(false)
+    val validDate = runCatching { LocalDate.parse(date); LocalTime.parse(time); true }.getOrDefault(false)
     if (showDatePicker) {
         val initialDate = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
         val pickerState = rememberDatePickerState(
@@ -1396,6 +1425,20 @@ private fun RecurringTransactionDialog(
                         }
                     }
                 }
+                ExposedDropdownMenuBox(expanded = frequencyExpanded, onExpandedChange = { frequencyExpanded = it }) {
+                    OutlinedTextField(frequency.replaceFirstChar { it.uppercase() }, {}, readOnly = true,
+                        label = { Text("Repeat") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(frequencyExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                    ExposedDropdownMenu(expanded = frequencyExpanded, onDismissRequest = { frequencyExpanded = false },
+                        modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true),
+                        shape = RoundedCornerShape(14.dp), containerColor = MaterialTheme.colorScheme.surface) {
+                        listOf("weekly", "monthly", "yearly").forEach { value ->
+                            DropdownMenuItem(text = { Text(value.replaceFirstChar { it.uppercase() }) }, onClick = { frequency = value; frequencyExpanded = false })
+                        }
+                    }
+                }
+                OutlinedTextField(time, { time = it }, label = { Text("Time (HH:mm)") }, placeholder = { Text("09:00") },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
                 OutlinedTextField(
                     value = runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("dd MMM yyyy")) }.getOrDefault(date),
                     onValueChange = {},
@@ -1419,10 +1462,10 @@ private fun RecurringTransactionDialog(
                     val start = LocalDate.parse(date)
                     val old = initial
                     val dateChanged = old != null && start.toString() != old.startDate
+                    val frequencyChanged = old != null && frequency != old.recurrenceFrequency
                     val nextDate = when {
                         old == null -> start
-                        dateChanged && start.isAfter(LocalDate.now()) -> start
-                        dateChanged -> nextOccurrenceOnOrAfter(LocalDate.now(), start.dayOfMonth)
+                        dateChanged || frequencyChanged -> nextOccurrenceOnOrAfter(LocalDate.now(), frequency, start, start.dayOfMonth)
                         else -> LocalDate.parse(old.nextDueDate)
                     }
                     onSave(RecurringTransactionEntity(
@@ -1438,6 +1481,8 @@ private fun RecurringTransactionDialog(
                         startDate = start.toString(),
                         nextDueDate = nextDate.toString(),
                         recurrenceDay = if (old == null || start.toString() != old.startDate) start.dayOfMonth else old.recurrenceDay,
+                        recurrenceFrequency = frequency,
+                        recurrenceTime = time,
                         investmentId = if (type == "investment") selectedInvestmentId else null,
                         investmentName = if (type == "investment") if (creatingNewHolding) investmentName.trim() else selectedHolding?.name.orEmpty() else "",
                         isActive = old?.isActive ?: true,
