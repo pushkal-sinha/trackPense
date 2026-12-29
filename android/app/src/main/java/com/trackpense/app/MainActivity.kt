@@ -3059,7 +3059,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 }
                 if (tabletWide) {
                     Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        Modifier.fillMaxWidth().height(280.dp),
                         horizontalArrangement = Arrangement.spacedBy(15.dp),
                         verticalAlignment = Alignment.Top
                     ) {
