@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -45,6 +46,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2929,10 +2932,13 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                     Text(netSavings?.let { money.format(it) } ?: "Rate unavailable", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text(periodLabel + " · Income minus expenses; investments shown separately", color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(color = Color.White.copy(alpha = .2f))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("SAVINGS RATE", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
-                            Text(if (periodIncome != null && periodIncome > 0.0) String.format(Locale.getDefault(), "%.1f%%", savingsRate) else "—", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            RadialProgressIndicator(savingsRate, Color.White)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("SAVINGS RATE", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
+                                Text(if (periodIncome != null && periodIncome > 0.0) String.format(Locale.getDefault(), "%.1f%%", savingsRate) else "—", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("TRANSACTIONS", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.labelSmall)
@@ -2955,22 +2961,11 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 "Monthly" -> "Weekly breakdown · $periodLabel"
                 else -> "Yearly breakdown · recent years"
             }) {
-                trendBuckets.forEach { (label, bucketIncome, bucketExpense) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.width(48.dp), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
-                                Box(Modifier.fillMaxWidth((bucketIncome / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
-                            }
-                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
-                                Box(Modifier.fillMaxWidth((bucketExpense / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Red, CircleShape))
-                            }
-                            Box(Modifier.fillMaxWidth().height(7.dp).background(Sage, CircleShape)) {
-                                Box(Modifier.fillMaxWidth((abs(bucketIncome - bucketExpense) / maxTrend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Gold, CircleShape))
-                            }
-                        }
-                        Spacer(Modifier.width(7.dp))
-                        Text(money.format(bucketExpense), modifier = Modifier.width(78.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                IncomeExpenseBarChart(trendBuckets)
+                trendBuckets.lastOrNull()?.let { (label, bucketIncome, bucketExpense) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("Income ${money.format(bucketIncome)} · Expenses ${money.format(bucketExpense)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -2983,14 +2978,14 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         item {
             AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
                 if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                else categoryGroups.forEach { (category, amount) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                            Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Box(Modifier.fillMaxWidth().height(8.dp).background(Sage, CircleShape)) {
-                            Box(Modifier.fillMaxWidth(((amount ?: 0.0) / totalCategorySpend).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Green, CircleShape))
+                else {
+                    DonutBreakdownChart(categoryGroups.map { it.first to (it.second ?: 0.0) })
+                    categoryGroups.forEachIndexed { index, (category, amount) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).background(chartPalette(index), CircleShape))
+                            Spacer(Modifier.width(9.dp))
+                            Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall)
+                            Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -3011,7 +3006,13 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             AnalyticsCard(title = "Investment value history", subtitle = "Recorded portfolio valuations by date") {
                 val dated = investmentValuations.groupBy { it.asOnDate }.toSortedMap()
                 if (dated.isEmpty()) Text("Investment valuation history will appear after updates.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                dated.forEach { (date, entries) ->
+                val points = dated.mapNotNull { (date, entries) ->
+                    val value = if (entries.any { it.valuationId in unavailableInvestmentValuations }) null
+                        else entries.sumOf { convertedInvestmentValuations[it.valuationId] ?: 0.0 }
+                    value?.let { date to it }
+                }
+                if (points.isNotEmpty()) InvestmentLineChart(points.takeLast(12).map { it.second })
+                dated.toList().takeLast(4).forEach { (date, entries) ->
                     val value = if (entries.any { it.valuationId in unavailableInvestmentValuations }) null
                         else entries.sumOf { convertedInvestmentValuations[it.valuationId] ?: 0.0 }
                     InsightLine(date, value?.let { money.format(it) } ?: "Rate unavailable")
@@ -3034,6 +3035,102 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         if (periodTransactions.isEmpty()) item { EmptyState("No data for this period", "Add transactions or choose another time range to see your analytics.") }
+    }
+}
+
+private fun chartPalette(index: Int): Color {
+    val colors = listOf(Color(0xFF3978D4), Color(0xFF2E9B62), Color(0xFFE09B35), Color(0xFF9A70D6), Color(0xFFD65D78), Color(0xFF39A6A6))
+    return colors[index % colors.size]
+}
+
+@Composable
+private fun DonutBreakdownChart(items: List<Pair<String, Double>>) {
+    val total = items.sumOf { it.second.coerceAtLeast(0.0) }
+    if (total <= 0.0) return
+    Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(176.dp)) {
+            val stroke = 25.dp.toPx()
+            var start = -90f
+            items.forEachIndexed { index, item ->
+                val sweep = (item.second.coerceAtLeast(0.0) / total * 360.0).toFloat()
+                drawArc(chartPalette(index), start, sweep, false, style = Stroke(stroke))
+                start += sweep
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("TOTAL SPEND", color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text(items.size.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("categories", color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun RadialProgressIndicator(progress: Double, color: Color) {
+    Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val width = 5.dp.toPx()
+            drawArc(color.copy(alpha = .22f), -90f, 360f, false, style = Stroke(width))
+            drawArc(color, -90f, (progress.coerceIn(0.0, 100.0) * 3.6).toFloat(), false, style = Stroke(width))
+        }
+        Text(String.format(Locale.getDefault(), "%.0f", progress.coerceIn(0.0, 100.0)), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun IncomeExpenseBarChart(buckets: List<Triple<String, Double, Double>>) {
+    if (buckets.isEmpty()) return
+    val maxValue = buckets.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1.0)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(176.dp)) {
+            val left = 8.dp.toPx()
+            val top = 8.dp.toPx()
+            val bottom = size.height - 8.dp.toPx()
+            val chartHeight = bottom - top
+            val slot = (size.width - left * 2) / buckets.size
+            val barWidth = (slot * .28f).coerceAtMost(18.dp.toPx())
+            repeat(4) { index ->
+                val y = top + chartHeight * index / 3f
+                drawLine(Muted.copy(alpha = .16f), androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(size.width - left, y), 1.dp.toPx())
+            }
+            buckets.forEachIndexed { index, bucket ->
+                val center = left + slot * (index + .5f)
+                val incomeHeight = (bucket.second / maxValue).toFloat() * chartHeight
+                val expenseHeight = (bucket.third / maxValue).toFloat() * chartHeight
+                drawRoundRect(Green, androidx.compose.ui.geometry.Offset(center - barWidth - 2.dp.toPx(), bottom - incomeHeight), androidx.compose.ui.geometry.Size(barWidth, incomeHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                drawRoundRect(Red, androidx.compose.ui.geometry.Offset(center + 2.dp.toPx(), bottom - expenseHeight), androidx.compose.ui.geometry.Size(barWidth, expenseHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            buckets.forEach { bucket ->
+                Text(bucket.first.take(4), modifier = Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InvestmentLineChart(values: List<Double>) {
+    if (values.size < 2) return
+    val minValue = values.minOrNull() ?: 0.0
+    val maxValue = values.maxOrNull() ?: 1.0
+    val range = (maxValue - minValue).coerceAtLeast(1.0)
+    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+        val pad = 12.dp.toPx()
+        val width = size.width - pad * 2
+        val height = size.height - pad * 2
+        repeat(3) { index ->
+            val y = pad + height * index / 2f
+            drawLine(Muted.copy(alpha = .18f), androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(size.width - pad, y), 1.dp.toPx())
+        }
+        val path = Path()
+        values.forEachIndexed { index, value ->
+            val x = pad + width * index / (values.size - 1).toFloat()
+            val y = pad + height * (1f - ((value - minValue) / range).toFloat())
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            drawCircle(Green, 3.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+        }
+        drawPath(path, Green, style = Stroke(3.dp.toPx()))
     }
 }
 
