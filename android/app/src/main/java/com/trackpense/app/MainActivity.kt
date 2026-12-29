@@ -3481,6 +3481,8 @@ private fun SetupWizard(
     var debtAmount by remember { mutableStateOf("") }
     var enableLock by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    val existingWorkbookImportInProgress = workbookStatus.startsWith("Importing") ||
+        workbookStatus.startsWith("Existing workbook selected. Importing")
     val titles = listOf("Connect a workbook", "Your profile", "Bank accounts", "Investments", "Debts", "Security")
     AlertDialog(
         onDismissRequest = {},
@@ -3612,21 +3614,23 @@ private fun SetupWizard(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (step > 1) TextButton(onClick = { step--; message = "" }) { Text("Back") }
-                Button(onClick = {
-                    if (step == 0) {
-                        message = "Choose an existing workbook or create a new one."
-                    } else if (step == 1) {
-                        if (name.isBlank()) message = "Your name is required."
-                        else {
-                            onNameSaved(name.trim())
-                            onDefaultCurrencyChange(defaultCurrency)
-                            onProfileSaved()
-                            step++
-                            message = ""
-                        }
-                    } else if (step < 5) { step++; message = "" }
-                    else { onAppLockChange(enableLock); onComplete() }
-                }) { Text(if (step == 5) "Finish" else "Continue") }
+                if (step != 0 || !existingWorkbookImportInProgress) {
+                    Button(onClick = {
+                        if (step == 0) {
+                            message = "Choose an existing workbook or create a new one."
+                        } else if (step == 1) {
+                            if (name.isBlank()) message = "Your name is required."
+                            else {
+                                onNameSaved(name.trim())
+                                onDefaultCurrencyChange(defaultCurrency)
+                                onProfileSaved()
+                                step++
+                                message = ""
+                            }
+                        } else if (step < 5) { step++; message = "" }
+                        else { onAppLockChange(enableLock); onComplete() }
+                    }) { Text(if (step == 5) "Finish" else "Continue") }
+                }
             }
         },
         dismissButton = {
