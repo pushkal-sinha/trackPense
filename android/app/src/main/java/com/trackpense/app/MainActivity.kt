@@ -540,10 +540,7 @@ private fun TrackPenseApp(
     val debts by dao.observeDebts().collectAsState(initial = emptyList())
     val investmentValuations by dao.observeInvestmentValuations().collectAsState(initial = emptyList())
     val debtValuations by dao.observeDebtValuations().collectAsState(initial = emptyList())
-    var accounts by remember { mutableStateOf(emptyList<AccountEntity>()) }
-
-    suspend fun refreshAccounts() { accounts = dao.allAccounts() }
-    LaunchedEffect(Unit) { refreshAccounts() }
+    val accounts by dao.observeAccounts().collectAsState(initial = emptyList())
     val setupPreferences = LocalContext.current.getSharedPreferences("trackpense", android.content.Context.MODE_PRIVATE)
     LaunchedEffect(workbookStatus, profileName) {
         val importingExistingWorkbook = setupPreferences.getBoolean("skip_setup_for_existing_workbook", false)
@@ -787,7 +784,7 @@ private fun TrackPenseApp(
                                 dao.deleteRecurringTransaction(item.recurringId)
                                 onDataChanged()
                             } })
-                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, transactions, { showInvestment = true }, { holding -> scope.launch {
                                 val stamp = LocalDateTime.now().toString()
@@ -878,7 +875,7 @@ private fun TrackPenseApp(
                                     updatedAt = LocalDateTime.now().toString()
                                 ))
                             } } }, onDelete = { item, deleteExisting -> scope.launch { val stamp = LocalDateTime.now().toString(); if (deleteExisting) { dao.transactionsForRecurrence(item.recurringId).forEach { tx -> dao.recordDeletedTransaction(DeletedTransactionEntity(tx.transactionId, stamp)); dao.deleteTransaction(tx.transactionId) } }; dao.recordDeletedRecurring(DeletedRecurringEntity(item.recurringId, stamp)); dao.deleteRecurringTransaction(item.recurringId); onDataChanged() } })
-                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); refreshAccounts(); onDataChanged() } })
+                            AppTab.ACCOUNTS -> AccountsScreen(Modifier, accounts, transactions, onAccountClick = { account -> activityAccount = account.accountName; tab = AppTab.ACTIVITY }, onAdd = { showAccount = true }, onDelete = { a -> scope.launch { val stamp = LocalDateTime.now().toString(); dao.recordDeletedAccount(DeletedAccountEntity(a.accountId, stamp)); val linked = dao.transactionsForAccount(a.accountId, "%To: ${a.accountName}%"); linked.forEach { item -> dao.recordDeletedTransaction(DeletedTransactionEntity(item.transactionId, stamp)); dao.deleteTransaction(item.transactionId) }; dao.deleteAccount(a.accountId); onDataChanged() } })
                             AppTab.ASSETS -> AssetsScreen(Modifier, assets, { showAsset = true }) { asset -> scope.launch { dao.deleteAsset(asset.assetId); onDataChanged() } }
                             AppTab.INVESTMENTS -> InvestmentsScreen(Modifier, investmentHoldings, investmentValuations, transactions, { showInvestment = true }, { holding -> scope.launch {
                                 val stamp = LocalDateTime.now().toString()
@@ -1020,7 +1017,6 @@ private fun TrackPenseApp(
                 showSetupWizard = false
                 resetSetupInProgress = false
                 onDataChanged()
-                scope.launch { refreshAccounts() }
             }
         )
     }
@@ -1091,7 +1087,6 @@ private fun TrackPenseApp(
                 )
                 showEntry = false
                 onDataChanged()
-                refreshAccounts()
             }
         })
     }
@@ -1139,7 +1134,6 @@ private fun TrackPenseApp(
                     accountName = name, institution = bank, accountType = "bank",
                     openingBalance = opening, createdAt = stamp, updatedAt = stamp
                 ))
-                refreshAccounts()
                 showAccount = false
                 onDataChanged()
             }
