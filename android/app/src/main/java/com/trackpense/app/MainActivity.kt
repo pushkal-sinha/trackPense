@@ -2534,7 +2534,7 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
 private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Double,Double,String,String,String,String) -> Unit) {
  var name by remember { mutableStateOf("") }; var category by remember { mutableStateOf("Other / Custom") }
  var custom by remember { mutableStateOf("") }; var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
- var purchase by remember { mutableStateOf("0") }; var current by remember { mutableStateOf("0") }; var currency by remember { mutableStateOf("INR") }
+ var purchase by remember { mutableStateOf("0") }; var current by remember { mutableStateOf("0") }; var currency by remember { mutableStateOf(activeDefaultCurrency) }
  var ownership by remember { mutableStateOf("Self") }; var location by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }
  var expanded by remember { mutableStateOf(false) }
  val choices = listOf("Property & Land","Gold & Jewellery","Vehicle","Fixed Deposit","Cash","Retirement Fund","Stocks & Mutual Funds","Collectibles","Other / Custom")
@@ -2566,14 +2566,14 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
                             shadowElevation = 8.dp
                         ) { choices.forEach { c -> DropdownMenuItem(text={Text(c)},colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick={category=c;expanded=false}) } }
    }
-   if(category=="Other / Custom") OutlinedTextField(custom,{custom=it},label={Text("Custom category")},singleLine=true)
-   OutlinedTextField(purchaseDate,{purchaseDate=it},label={Text("Purchase date (YYYY-MM-DD)")},singleLine=true)
+   if(category=="Other / Custom") OutlinedTextField(custom,{custom=it},label={Text("Custom category",modifier=Modifier.fillMaxWidth())},singleLine=true)
+   OutlinedTextField(purchaseDate,{purchaseDate=it},label={Text("Purchase date (YYYY-MM-DD,modifier=Modifier.fillMaxWidth())")},singleLine=true)
    CurrencyField(currency, { currency = it })
-   OutlinedTextField(purchase,{purchase=it},label={Text("Purchase value ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
-   OutlinedTextField(current,{current=it},label={Text("Current estimated value ($currency)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
-   OutlinedTextField(ownership,{ownership=it},label={Text("Ownership")},singleLine=true)
-   OutlinedTextField(location,{location=it},label={Text("Location (optional)")},singleLine=true)
-   OutlinedTextField(notes,{notes=it},label={Text("Notes (optional)")})
+   OutlinedTextField(purchase,{purchase=it},label={Text("Purchase value ($currency,modifier=Modifier.fillMaxWidth())")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   OutlinedTextField(current,{current=it},label={Text("Current estimated value ($currency,modifier=Modifier.fillMaxWidth())")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
+   OutlinedTextField(ownership,{ownership=it},label={Text("Ownership",modifier=Modifier.fillMaxWidth())},singleLine=true)
+   OutlinedTextField(location,{location=it},label={Text("Location (optional,modifier=Modifier.fillMaxWidth())")},singleLine=true)
+   OutlinedTextField(notes,{notes=it},label={Text("Notes (optional,modifier=Modifier.fillMaxWidth())")})
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
