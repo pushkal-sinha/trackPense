@@ -3097,12 +3097,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         item {
             AnalyticsCard(title = "Spending by account", subtitle = periodLabel) {
                 if (accountGroups.isEmpty()) Text("Account breakdown will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                else accountGroups.forEach { (account, amount) ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(account, Modifier.weight(1f))
-                        Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold)
-                    }
-                }
+                else ExpandableAnalyticsList("Spending by account", accountGroups.map { (account, amount) -> account to (amount?.let { money.format(it) } ?: "Rate unavailable") })
             }
         }
         item {
@@ -3126,7 +3121,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             AnalyticsCard(title = "Debt balance history", subtitle = "Recorded outstanding balances by date") {
                 val dated = debtValuations.groupBy { it.asOnDate }.toSortedMap()
                 if (dated.isEmpty()) Text("Debt balance history will appear after updates.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                dated.forEach { (date, entries) -> InsightLine(date, money.format(entries.sumOf { it.outstandingAmount })) }
+                ExpandableAnalyticsList("Debt balance history", dated.map { (date, entries) -> date to money.format(entries.sumOf { it.outstandingAmount }) })
             }
         }
         item {
@@ -3150,17 +3145,15 @@ private fun chartPalette(index: Int): Color {
 private fun DonutBreakdownChart(
     items: List<Pair<String, Double>>,
     total: Double = items.sumOf { it.second.coerceAtLeast(0.0) },
-    money: NumberFormat = moneyFormat()
+    money: NumberFormat = moneyFormat(),
+    allowViewAll: Boolean = true
 ) {
+    var showAll by remember(items) { mutableStateOf(false) }
     if (items.isEmpty() || total <= 0.0) return
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 18.dp.toPx()
+                val stroke = 17.dp.toPx()
                 var start = -90f
                 items.forEachIndexed { index, item ->
                     val sweep = (item.second.coerceAtLeast(0.0) / total * 360.0).toFloat()
@@ -3174,27 +3167,50 @@ private fun DonutBreakdownChart(
                 Text("items", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items.forEachIndexed { index, (label, amount) ->
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.take(if (allowViewAll) 5 else items.size).forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
+            if (allowViewAll && items.size > 5) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + items.size + " details") }
+        }
+    }
+    if (showAll) Dialog(onDismissRequest = { showAll = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Card(Modifier.fillMaxWidth(.94f).fillMaxHeight(.88f), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).background(chartPalette(index), CircleShape))
-                    Spacer(Modifier.width(7.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1)
-                        Text(money.format(amount), style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1)
-                    }
-                    Text(
-                        String.format(Locale.getDefault(), "%.0f%%", amount.coerceAtLeast(0.0) / total * 100.0),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column(Modifier.weight(1f)) { Text("All breakdown details", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text(items.size.toString() + " items · " + money.format(total), color = Muted, style = MaterialTheme.typography.bodySmall) }
+                    IconButton(onClick = { showAll = false }) { Icon(Icons.Default.Close, contentDescription = "Close") }
                 }
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { DonutBreakdownChart(items, total, money, allowViewAll = false) }
             }
         }
     }
 }
 
+@Composable
+private fun DonutLegendRow(index: Int, label: String, amount: Double, total: Double, money: NumberFormat) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).background(chartPalette(index), CircleShape)); Spacer(Modifier.width(7.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1); Text(money.format(amount), style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1) }
+        Text(String.format(Locale.getDefault(), "%.0f%%", amount.coerceAtLeast(0.0) / total * 100.0), style = MaterialTheme.typography.labelSmall, color = Muted, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun ExpandableAnalyticsList(title: String, rows: List<Pair<String, String>>) {
+    var showAll by remember(rows) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        rows.take(5).forEach { (label, value) -> InsightLine(label, value) }
+        if (rows.size > 5) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + rows.size + " details") }
+    }
+    if (showAll) Dialog(onDismissRequest = { showAll = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Card(Modifier.fillMaxWidth(.92f).fillMaxHeight(.82f), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); IconButton(onClick = { showAll = false }) { Icon(Icons.Default.Close, contentDescription = "Close") } }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { rows.forEach { (label, value) -> InsightLine(label, value) } }
+            }
+        }
+    }
+}
 @Composable
 private fun RadialProgressIndicator(progress: Double, color: Color) {
     Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
