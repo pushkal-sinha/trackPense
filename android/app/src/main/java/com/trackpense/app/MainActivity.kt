@@ -3154,10 +3154,11 @@ private fun DonutBreakdownChart(
 ) {
     var showAll by remember(items) { mutableStateOf(false) }
     if (items.isEmpty() || total <= 0.0) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+    @Composable
+    fun DonutVisual(size: androidx.compose.ui.unit.Dp) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 17.dp.toPx()
+                val stroke = (size.value * .16f).dp.toPx()
                 var start = -90f
                 items.forEachIndexed { index, item ->
                     val sweep = (item.second.coerceAtLeast(0.0) / total * 360.0).toFloat()
@@ -3171,9 +3172,21 @@ private fun DonutBreakdownChart(
                 Text("items", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.take(if (allowViewAll) 3 else items.size).forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
-            if (allowViewAll && items.size > 3) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + items.size + " details") }
+    }
+    if (allowViewAll) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            DonutVisual(104.dp)
+            Column(Modifier.weight(1f).padding(start = 7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.take(3).forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
+                if (items.size > 3) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + items.size + " details") }
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            DonutVisual(220.dp)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items.forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
+            }
         }
     }
     if (showAll) Dialog(onDismissRequest = { showAll = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
