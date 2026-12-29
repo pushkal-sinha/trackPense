@@ -224,7 +224,10 @@ interface TrackPenseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAccount(item: AccountEntity)
 
-    @Query("SELECT * FROM accounts")
+    @Query("SELECT * FROM accounts ORDER BY accountName")
+    fun observeAccounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts ORDER BY accountName")
     suspend fun allAccounts(): List<AccountEntity>
     @Query("DELETE FROM accounts WHERE accountId = :id")
     suspend fun deleteAccount(id: String)
