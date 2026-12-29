@@ -2892,9 +2892,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     // Use the selected account so this breakdown reflects real transaction data.
     val paymentMethodGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { transaction ->
-            transaction.accountName.trim().ifBlank {
-                accounts.firstOrNull { it.accountId == transaction.accountId }?.accountName?.trim().orEmpty()
-            }.ifBlank { "Unassigned account" }
+            transaction.accountName.trim().ifBlank { "Unassigned account" }
         }
         .mapValues { entry -> totalOf(entry.value) }
         .toList().sortedByDescending { it.second ?: -1.0 }
