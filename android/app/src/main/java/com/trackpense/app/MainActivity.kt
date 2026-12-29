@@ -3168,8 +3168,8 @@ private fun DonutBreakdownChart(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.take(if (allowViewAll) 5 else items.size).forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
-            if (allowViewAll && items.size > 5) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + items.size + " details") }
+            items.take(if (allowViewAll) 3 else items.size).forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
+            if (allowViewAll && items.size > 3) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + items.size + " details") }
         }
     }
     if (showAll) Dialog(onDismissRequest = { showAll = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -3199,8 +3199,8 @@ private fun DonutLegendRow(index: Int, label: String, amount: Double, total: Dou
 private fun ExpandableAnalyticsList(title: String, rows: List<Pair<String, String>>) {
     var showAll by remember(rows) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        rows.take(5).forEach { (label, value) -> InsightLine(label, value) }
-        if (rows.size > 5) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + rows.size + " details") }
+        rows.take(3).forEach { (label, value) -> InsightLine(label, value) }
+        if (rows.size > 3) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + rows.size + " details") }
     }
     if (showAll) Dialog(onDismissRequest = { showAll = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Card(Modifier.fillMaxWidth(.92f).fillMaxHeight(.82f), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
