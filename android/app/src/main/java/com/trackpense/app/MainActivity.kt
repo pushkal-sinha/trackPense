@@ -90,7 +90,7 @@ private fun accentColor(name: String): Color = when (name) {
     "Purple" -> Color(0xFF8860C9)
     "Amber" -> Color(0xFFC18425)
     "Rose" -> Color(0xFFC45B78)
-    else -> Color(0xFF245B45)
+    else -> Color(0xFF3978D4)
 }
 
 private val Green @Composable get() = MaterialTheme.colorScheme.primary
@@ -343,7 +343,7 @@ class MainActivity : ComponentActivity() {
                         .onFailure { rateStatus = "Could not fetch rates. Check your internet connection." }
                 }
             }
-            var accentName by remember { mutableStateOf(preferences.getString("accent_color", "Green") ?: "Green") }
+            var accentName by remember { mutableStateOf(preferences.getString("accent_color", "Blue") ?: "Blue") }
             val accent = accentColor(accentName)
             val dark = when (themeMode) {
                 "Dark" -> true
@@ -2534,65 +2534,191 @@ private fun AssetsScreen(modifier: Modifier, assets: List<AssetEntity>, onAdd: (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Double,Double,String,String,String,String) -> Unit) {
- var name by remember { mutableStateOf("") }; var category by remember { mutableStateOf("Other / Custom") }
- var custom by remember { mutableStateOf("") }; var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
- var purchase by remember { mutableStateOf("0") }; var current by remember { mutableStateOf("0") }; var currency by remember { mutableStateOf(activeDefaultCurrency) }
- var ownership by remember { mutableStateOf("Self") }; var location by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }
- var expanded by remember { mutableStateOf(false) }
- val choices = listOf("Property & Land","Gold & Jewellery","Vehicle","Fixed Deposit","Cash","Retirement Fund","Stocks & Mutual Funds","Collectibles","Other / Custom")
- val configuration = LocalConfiguration.current
- val dialogWidth = (configuration.screenWidthDp - 24).coerceAtLeast(280).coerceAtMost(720).dp
- val valid = name.isNotBlank() && (category != "Other / Custom" || custom.isNotBlank()) &&
-     purchase.toDoubleOrNull()?.let { it >= 0 && it.isFinite() } == true &&
-     current.toDoubleOrNull()?.let { it >= 0 && it.isFinite() } == true &&
-     runCatching { LocalDate.parse(purchaseDate) }.isSuccess
- Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-  Surface(
-   modifier = Modifier.width(dialogWidth).heightIn(max = (configuration.screenHeightDp - 32).coerceAtLeast(240).dp),
-   shape = RoundedCornerShape(24.dp), color = cardSurfaceColor(), tonalElevation = 6.dp
-  ) {
-   Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Text("Add asset", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-   OutlinedTextField(name,{name=it},label={Text("Asset name")},singleLine=true,modifier=Modifier.fillMaxWidth())
-   ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it}) {
-    OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
-    ExposedDropdownMenu(
-                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true).heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
+    var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Other / Custom") }
+    var custom by remember { mutableStateOf("") }
+    var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
+    var purchase by remember { mutableStateOf("0") }
+    var current by remember { mutableStateOf("0") }
+    var currency by remember { mutableStateOf(activeDefaultCurrency) }
+    var ownership by remember { mutableStateOf("Self") }
+    var location by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(false) }
+
+    val choices = listOf(
+        "Property & Land", "Gold & Jewellery", "Vehicle", "Fixed Deposit",
+        "Cash", "Retirement Fund", "Stocks & Mutual Funds", "Collectibles", "Other / Custom"
+    )
+    val configuration = LocalConfiguration.current
+    val dialogWidth = (configuration.screenWidthDp - 32).coerceAtLeast(280).coerceAtMost(720).dp
+    val dialogMaxHeight = (configuration.screenHeightDp - 40).coerceAtLeast(280).dp
+    val valid = name.isNotBlank() &&
+        (category != "Other / Custom" || custom.isNotBlank()) &&
+        purchase.toDoubleOrNull()?.let { it >= 0.0 && it.isFinite() } == true &&
+        current.toDoubleOrNull()?.let { it >= 0.0 && it.isFinite() } == true &&
+        runCatching { LocalDate.parse(purchaseDate) }.isSuccess
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = true
+        )
+    ) {
+        Surface(
+            modifier = Modifier.width(dialogWidth).heightIn(max = dialogMaxHeight),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    "Add asset",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Column(
+                    modifier = Modifier.weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Asset name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = { expanded = it },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = category,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Category") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
                             expanded = expanded,
-                            onDismissRequest = {expanded=false},
+                            onDismissRequest = { expanded = false },
+                            modifier = Modifier.exposedDropdownSize(matchTextFieldWidth = true)
+                                .heightIn(max = 280.dp)
+                                .verticalScroll(rememberScrollState()),
                             shape = RoundedCornerShape(18.dp),
                             containerColor = MaterialTheme.colorScheme.surface,
                             tonalElevation = 5.dp,
                             shadowElevation = 8.dp
-                        ) { choices.forEach { c -> DropdownMenuItem(text={Text(c)},colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick={category=c;expanded=false}) } }
-   }
-   if(category=="Other / Custom") OutlinedTextField(custom,{custom=it},label={Text("Custom category",modifier=Modifier.fillMaxWidth())},singleLine=true)
-   OutlinedTextField(purchaseDate,{purchaseDate=it},label={Text("Purchase date (YYYY-MM-DD,modifier=Modifier.fillMaxWidth())")},singleLine=true)
-   CurrencyField(currency, { currency = it })
-   OutlinedTextField(purchase,{purchase=it},label={Text("Purchase value ($currency,modifier=Modifier.fillMaxWidth())")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
-   OutlinedTextField(current,{current=it},label={Text("Current estimated value ($currency,modifier=Modifier.fillMaxWidth())")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true)
-   OutlinedTextField(ownership,{ownership=it},label={Text("Ownership",modifier=Modifier.fillMaxWidth())},singleLine=true)
-   OutlinedTextField(location,{location=it},label={Text("Location (optional,modifier=Modifier.fillMaxWidth())")},singleLine=true)
-   OutlinedTextField(notes,{notes=it},label={Text("Notes (optional,modifier=Modifier.fillMaxWidth())")})
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-     TextButton(onClick = onDismiss) { Text("Cancel") }
-     Spacer(Modifier.width(8.dp))
-     Button(enabled = valid, onClick = {
-      val p = purchase.toDoubleOrNull() ?: return@Button
-      val c = current.toDoubleOrNull() ?: return@Button
-      val cat = if (category == "Other / Custom") custom.trim() else category
-      onSave(name.trim(), cat, purchaseDate, p, c, ownership.ifBlank { "Self" }, location.trim(), notes.trim(), currency)
-     }) { Text("Save asset") }
-    }
-   }
-  }
- }
-}
+                        ) {
+                            choices.forEach { choice ->
+                                DropdownMenuItem(
+                                    text = { Text(choice) },
+                                    onClick = {
+                                        category = choice
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
 
+                    if (category == "Other / Custom") {
+                        OutlinedTextField(
+                            value = custom,
+                            onValueChange = { custom = it },
+                            label = { Text("Custom category") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = purchaseDate,
+                        onValueChange = { purchaseDate = it },
+                        label = { Text("Purchase date (YYYY-MM-DD)") },
+                        supportingText = { Text("Enter the date in year-month-day format.") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    CurrencyField(currency, { currency = it })
+                    OutlinedTextField(
+                        value = purchase,
+                        onValueChange = { purchase = it },
+                        label = { Text("Purchase value ($currency)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = current,
+                        onValueChange = { current = it },
+                        label = { Text("Current estimated value ($currency)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = ownership,
+                        onValueChange = { ownership = it },
+                        label = { Text("Ownership") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = location,
+                        onValueChange = { location = it },
+                        label = { Text("Location (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Notes (optional)") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        enabled = valid,
+                        onClick = {
+                            val purchaseValue = purchase.toDoubleOrNull() ?: return@Button
+                            val currentValue = current.toDoubleOrNull() ?: return@Button
+                            val finalCategory = if (category == "Other / Custom") custom.trim() else category
+                            onSave(
+                                name.trim(), finalCategory, purchaseDate, purchaseValue, currentValue,
+                                ownership.ifBlank { "Self" }, location.trim(), notes.trim(), currency
+                            )
+                        }
+                    ) {
+                        Text("Save asset")
+                    }
+                }
+            }
+        }
+    }
+}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEntity>, investmentValuations: List<InvestmentValuationEntity>, debtValuations: List<DebtValuationEntity>, investmentHoldings: List<InvestmentEntity>) {
