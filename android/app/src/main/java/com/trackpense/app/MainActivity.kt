@@ -3036,7 +3036,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
         item {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val tabletWide = LocalConfiguration.current.screenWidthDp >= 700 && maxWidth >= 560.dp
+                val tabletWide = maxWidth >= 480.dp
                 val categoryCard: @Composable () -> Unit = {
                     AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
                         if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
