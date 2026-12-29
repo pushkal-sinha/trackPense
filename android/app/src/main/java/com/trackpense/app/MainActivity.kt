@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
     private var profileName by mutableStateOf("")
     private var appUnlocked by mutableStateOf(true)
     private var lockPromptLaunched = false
+    private var foregroundOpenCount by mutableIntStateOf(0)
 
     private fun requestDeviceUnlock() {
         val manager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
@@ -260,6 +261,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        foregroundOpenCount++
         if (appLockEnabled && !appUnlocked) {
             requestDeviceUnlock()
             return
@@ -316,8 +318,10 @@ class MainActivity : ComponentActivity() {
             var defaultCurrency by remember { mutableStateOf(preferences.getString("default_currency", "INR") ?: "INR") }
             activeDefaultCurrency = defaultCurrency
             var rateStatus by remember { mutableStateOf("Last updated: ${CurrencyRates.lastUpdated(this@MainActivity)}") }
-            LaunchedEffect(defaultCurrency) {
-                if (CurrencyRates.shouldRefresh(this@MainActivity)) {
+            // Refresh on every foreground entry, including after unlocking or returning from background.
+            LaunchedEffect(foregroundOpenCount, defaultCurrency, appUnlocked) {
+                if (foregroundOpenCount > 0 && appUnlocked) {
+                    rateStatus = "Fetching latest rates…"
                     runCatching { CurrencyRates.refreshLatest(this@MainActivity, defaultCurrency) }
                         .onSuccess { rateStatus = "Last updated: ${CurrencyRates.lastUpdated(this@MainActivity)}" }
                         .onFailure { rateStatus = "Rate update unavailable. Check your internet connection." }
@@ -2534,9 +2538,22 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
  var ownership by remember { mutableStateOf("Self") }; var location by remember { mutableStateOf("") }; var notes by remember { mutableStateOf("") }
  var expanded by remember { mutableStateOf(false) }
  val choices = listOf("Property & Land","Gold & Jewellery","Vehicle","Fixed Deposit","Cash","Retirement Fund","Stocks & Mutual Funds","Collectibles","Other / Custom")
- AlertDialog(onDismissRequest = onDismiss, title = { Text("Add asset") }, text = {
-  Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-   OutlinedTextField(name,{name=it},label={Text("Asset name")},singleLine=true)
+ val configuration = LocalConfiguration.current
+ val dialogWidth = (configuration.screenWidthDp - 24).coerceAtLeast(280).coerceAtMost(720).dp
+ val valid = name.isNotBlank() && (category != "Other / Custom" || custom.isNotBlank()) &&
+     purchase.toDoubleOrNull()?.let { it >= 0 && it.isFinite() } == true &&
+     current.toDoubleOrNull()?.let { it >= 0 && it.isFinite() } == true &&
+     runCatching { LocalDate.parse(purchaseDate) }.isSuccess
+ Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+  Surface(
+   modifier = Modifier.width(dialogWidth).heightIn(max = (configuration.screenHeightDp - 32).coerceAtLeast(240).dp),
+   shape = RoundedCornerShape(24.dp), color = cardSurfaceColor(), tonalElevation = 6.dp
+  ) {
+   Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text("Add asset", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+   OutlinedTextField(name,{name=it},label={Text("Asset name")},singleLine=true,modifier=Modifier.fillMaxWidth())
    ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=it}) {
     OutlinedTextField(category,{},readOnly=true,label={Text("Category")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)},modifier=Modifier.menuAnchor().fillMaxWidth())
     ExposedDropdownMenu(
@@ -2557,11 +2574,21 @@ private fun AssetDialog(onDismiss: () -> Unit, onSave: (String,String,String,Dou
    OutlinedTextField(ownership,{ownership=it},label={Text("Ownership")},singleLine=true)
    OutlinedTextField(location,{location=it},label={Text("Location (optional)")},singleLine=true)
    OutlinedTextField(notes,{notes=it},label={Text("Notes (optional)")})
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+     TextButton(onClick = onDismiss) { Text("Cancel") }
+     Spacer(Modifier.width(8.dp))
+     Button(enabled = valid, onClick = {
+      val p = purchase.toDoubleOrNull() ?: return@Button
+      val c = current.toDoubleOrNull() ?: return@Button
+      val cat = if (category == "Other / Custom") custom.trim() else category
+      onSave(name.trim(), cat, purchaseDate, p, c, ownership.ifBlank { "Self" }, location.trim(), notes.trim(), currency)
+     }) { Text("Save asset") }
+    }
+   }
   }
- },confirmButton={ Button(onClick={
-  val p=purchase.toDoubleOrNull(); val c=current.toDoubleOrNull(); val cat=if(category=="Other / Custom") custom.trim() else category
-  if(name.isNotBlank() && cat.isNotBlank() && p!=null && c!=null && p>=0 && c>=0) onSave(name.trim(),cat,purchaseDate,p,c,ownership.ifBlank{"Self"},location.trim(),notes.trim(),currency)
- }) { Text("Save asset") } },dismissButton={TextButton(onClick=onDismiss){Text("Cancel")}})
+ }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
