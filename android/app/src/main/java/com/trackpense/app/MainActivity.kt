@@ -1651,6 +1651,25 @@ private fun HomeScreen(
         "income_expenses" -> "Income / Expenses · $currentMonthLabel"
         else -> currentMonthLabel
     }
+    val homeMonthlyTrend = transactions
+        .filter { it.transactionType == "income" || it.transactionType == "expense" }
+        .groupBy { it.transactionDate.take(7) }
+        .toSortedMap()
+        .toList()
+        .takeLast(6)
+        .map { (month, entries) ->
+            val monthIncome = entries.filter { it.transactionType == "income" }.sumOf { convertedHomeTransactions[it.transactionId] ?: 0.0 }
+            val monthExpense = entries.filter { it.transactionType == "expense" }.sumOf { convertedHomeTransactions[it.transactionId] ?: 0.0 }
+            Triple(runCatching { YearMonth.parse(month).format(DateTimeFormatter.ofPattern("MMM", Locale.getDefault())) }.getOrDefault(month), monthIncome, monthExpense)
+        }
+    val homeCategorySpend = monthTransactions.filter { it.transactionType == "expense" }
+        .groupBy { it.category.ifBlank { "Uncategorised" } }
+        .mapValues { (_, entries) -> entries.sumOf { convertedHomeTransactions[it.transactionId] ?: 0.0 } }
+        .filterValues { it > 0.0 }
+        .toList()
+        .sortedByDescending { it.second }
+        .take(5)
+    val homeCategoryTotal = homeCategorySpend.sumOf { it.second }
     LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 96.dp),
@@ -1762,6 +1781,86 @@ private fun HomeScreen(
                         if (expenseVisible) transactions.size.toString() else "••••",
                         Icons.Default.ReceiptLong, Green, Modifier.weight(1f)
                     )
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Your money, at a glance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("Cash flow and spending patterns", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(currentMonthLabel, color = Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Cash flow", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                                    Text("Income vs expenses · last 6 months", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Box(Modifier.size(7.dp).background(Green, CircleShape))
+                                        Text("Income", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Box(Modifier.size(7.dp).background(Red, CircleShape))
+                                        Text("Expense", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                            if (homeMonthlyTrend.isEmpty()) Text("Add transactions to see your cash-flow trend.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            else IncomeExpenseBarChart(homeMonthlyTrend)
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Where your money goes", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                                Text("Top spending categories · $currentMonthLabel", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (homeCategorySpend.isEmpty()) Text("No expenses recorded this month yet.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            else {
+                                DonutBreakdownChart(homeCategorySpend)
+                                homeCategorySpend.forEachIndexed { index, pair ->
+                                    val category = pair.first
+                                    val amount = pair.second
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(9.dp).background(chartPalette(index), CircleShape))
+                                        Spacer(Modifier.width(9.dp))
+                                        Text(category, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                        Text(displayAmount(amount), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("${(amount / homeCategoryTotal * 100).toInt()}%", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (accounts.isNotEmpty()) {
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Account balances", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                                    Text("Converted to $defaultCurrency", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                }
+                                val maxAccountBalance = accounts.maxOfOrNull { (defaultCurrencyAccountBalances[it.accountId] ?: 0.0).coerceAtLeast(0.0) }?.coerceAtLeast(1.0) ?: 1.0
+                                accounts.take(4).forEachIndexed { index, account ->
+                                    val balance = if (account.accountId in defaultCurrencyBalanceUnavailable) null else defaultCurrencyAccountBalances[account.accountId]
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(account.accountName, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1)
+                                            Text(displayAmount(balance), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Box(Modifier.fillMaxWidth().height(7.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)) {
+                                            Box(Modifier.fillMaxWidth(((balance ?: 0.0).coerceAtLeast(0.0) / maxAccountBalance).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(chartPalette(index), CircleShape))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             item {
