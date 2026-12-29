@@ -3024,7 +3024,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 trendBuckets.lastOrNull()?.let { (label, bucketIncome, bucketExpense) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
-                        Text("Income ${money.format(bucketIncome)} · Expenses ${money.format(bucketExpense)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Income ${money.format(bucketIncome)} · Expenses ${money.format(bucketExpense)} · Net ${money.format(bucketIncome - bucketExpense)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -3247,10 +3247,12 @@ private fun RadialProgressIndicator(progress: Double, color: Color) {
 @Composable
 private fun IncomeExpenseBarChart(buckets: List<Triple<String, Double, Double>>) {
     if (buckets.isEmpty()) return
-    val maxValue = buckets.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1.0)
+    val maxPositive = buckets.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1.0)
+    val maxNegativeSavings = buckets.maxOf { (it.second - it.third).let { net -> if (net < 0.0) -net else 0.0 } }.coerceAtLeast(1.0)
     val gridColor = Muted.copy(alpha = .16f)
     val incomeColor = Green
     val expenseColor = Red
+    val savingsColor = Gold
     val labelColor = Muted
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(Modifier.fillMaxWidth().height(176.dp)) {
@@ -3258,18 +3260,34 @@ private fun IncomeExpenseBarChart(buckets: List<Triple<String, Double, Double>>)
             val top = 8.dp.toPx()
             val bottom = size.height - 8.dp.toPx()
             val chartHeight = bottom - top
+            val zeroY = top + chartHeight * .76f
+            val positiveHeight = zeroY - top
+            val negativeHeight = bottom - zeroY
             val slot = (size.width - left * 2) / buckets.size
-            val barWidth = (slot * .28f).coerceAtMost(18.dp.toPx())
+            val barWidth = (slot * .22f).coerceAtMost(14.dp.toPx())
             repeat(4) { index ->
                 val y = top + chartHeight * index / 3f
                 drawLine(gridColor, androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(size.width - left, y), 1.dp.toPx())
             }
+            drawLine(labelColor.copy(alpha = .55f), androidx.compose.ui.geometry.Offset(left, zeroY), androidx.compose.ui.geometry.Offset(size.width - left, zeroY), 1.dp.toPx())
             buckets.forEachIndexed { index, bucket ->
                 val center = left + slot * (index + .5f)
-                val incomeHeight = (bucket.second / maxValue).toFloat() * chartHeight
-                val expenseHeight = (bucket.third / maxValue).toFloat() * chartHeight
-                drawRoundRect(incomeColor, androidx.compose.ui.geometry.Offset(center - barWidth - 2.dp.toPx(), bottom - incomeHeight), androidx.compose.ui.geometry.Size(barWidth, incomeHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
-                drawRoundRect(expenseColor, androidx.compose.ui.geometry.Offset(center + 2.dp.toPx(), bottom - expenseHeight), androidx.compose.ui.geometry.Size(barWidth, expenseHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                val netSavings = bucket.second - bucket.third
+                val incomeHeight = (bucket.second / maxPositive).toFloat() * positiveHeight
+                val expenseHeight = (bucket.third / maxPositive).toFloat() * positiveHeight
+                val netHeight = if (netSavings >= 0.0) {
+                    (netSavings / maxPositive).toFloat() * positiveHeight
+                } else {
+                    (-netSavings / maxNegativeSavings).toFloat() * negativeHeight
+                }
+                val corner = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+                drawRoundRect(incomeColor, androidx.compose.ui.geometry.Offset(center - barWidth * 1.5f - 2.dp.toPx(), zeroY - incomeHeight), androidx.compose.ui.geometry.Size(barWidth, incomeHeight), corner)
+                drawRoundRect(expenseColor, androidx.compose.ui.geometry.Offset(center - barWidth * .5f, zeroY - expenseHeight), androidx.compose.ui.geometry.Size(barWidth, expenseHeight), corner)
+                if (netSavings >= 0.0) {
+                    if (netHeight > 0f) drawRoundRect(savingsColor, androidx.compose.ui.geometry.Offset(center + barWidth * .5f + 2.dp.toPx(), zeroY - netHeight), androidx.compose.ui.geometry.Size(barWidth, netHeight), corner)
+                } else if (netHeight > 0f) {
+                    drawRoundRect(savingsColor, androidx.compose.ui.geometry.Offset(center + barWidth * .5f + 2.dp.toPx(), zeroY), androidx.compose.ui.geometry.Size(barWidth, netHeight), corner)
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
