@@ -128,7 +128,7 @@ class TrackPenseAddTransactionWidget : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, R.layout.widget_add_transaction)
         // Keep the home-screen widget in step with the accent selected in app Settings.
         val accentName = context.getSharedPreferences("trackpense", Context.MODE_PRIVATE)
-            .getString("accent_color", "Green") ?: "Green"
+            .getString("accent_color", "Blue") ?: "Blue"
         val accent = when (accentName) {
             "Blue" -> AndroidColor.rgb(0x39, 0x78, 0xD4)
             "Purple" -> AndroidColor.rgb(0x88, 0x60, 0xC9)
