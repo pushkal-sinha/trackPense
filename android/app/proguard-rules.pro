@@ -1,0 +1,6 @@
+-keep class org.apache.poi.** { *; }
+-keep class org.openxmlformats.schemas.** { *; }
+-keep class org.apache.xmlbeans.** { *; }
+-dontwarn org.apache.poi.**
+-dontwarn org.openxmlformats.schemas.**
+-dontwarn org.apache.xmlbeans.**
