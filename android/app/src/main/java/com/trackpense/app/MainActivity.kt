@@ -3020,7 +3020,22 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 "Monthly" -> "Weekly breakdown · $periodLabel"
                 else -> "Yearly breakdown · recent years"
             }) {
-                IncomeExpenseBarChart(trendBuckets)
+                var chartType by remember { mutableStateOf("Bar") }
+                var chartMenuExpanded by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        TextButton(onClick = { chartMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                            Text(chartType)
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose chart type")
+                        }
+                        DropdownMenu(expanded = chartMenuExpanded, onDismissRequest = { chartMenuExpanded = false }) {
+                            listOf("Bar", "Line").forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = { chartType = option; chartMenuExpanded = false })
+                            }
+                        }
+                    }
+                }
+                if (chartType == "Line") IncomeExpenseLineChart(trendBuckets) else IncomeExpenseBarChart(trendBuckets)
                 trendBuckets.lastOrNull()?.let { (label, bucketIncome, bucketExpense) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
@@ -3030,7 +3045,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     AnalyticsLegend(Green, "Income")
                     AnalyticsLegend(Red, "Expenses")
-                    AnalyticsLegend(Gold, "Net savings")
+                    if (chartType == "Bar") AnalyticsLegend(Gold, "Net savings")
                 }
             }
         }
@@ -3294,6 +3309,44 @@ private fun IncomeExpenseBarChart(buckets: List<Triple<String, Double, Double>>)
             buckets.forEach { bucket ->
                 Text(bucket.first.take(4), modifier = Modifier.weight(1f), color = labelColor, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
+        }
+    }
+}
+
+@Composable
+private fun IncomeExpenseLineChart(buckets: List<Triple<String, Double, Double>>) {
+    if (buckets.isEmpty()) return
+    val maxValue = buckets.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1.0)
+    val gridColor = Muted.copy(alpha = .16f)
+    Canvas(Modifier.fillMaxWidth().height(176.dp)) {
+        val padX = 12.dp.toPx()
+        val padY = 10.dp.toPx()
+        val width = (size.width - padX * 2).coerceAtLeast(1f)
+        val height = (size.height - padY * 2).coerceAtLeast(1f)
+        repeat(4) { index ->
+            val y = padY + height * index / 3f
+            drawLine(gridColor, androidx.compose.ui.geometry.Offset(padX, y), androidx.compose.ui.geometry.Offset(size.width - padX, y), 1.dp.toPx())
+        }
+        fun drawSeries(valueAt: (Triple<String, Double, Double>) -> Double, color: Color) {
+            val path = Path()
+            buckets.forEachIndexed { index, bucket ->
+                val x = if (buckets.size == 1) padX + width / 2f else padX + width * index / (buckets.size - 1).toFloat()
+                val y = padY + height * (1f - (valueAt(bucket) / maxValue).toFloat().coerceIn(0f, 1f))
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, color, style = Stroke(3.dp.toPx()))
+            buckets.forEachIndexed { index, bucket ->
+                val x = if (buckets.size == 1) padX + width / 2f else padX + width * index / (buckets.size - 1).toFloat()
+                val y = padY + height * (1f - (valueAt(bucket) / maxValue).toFloat().coerceIn(0f, 1f))
+                drawCircle(color, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+            }
+        }
+        drawSeries({ it.second }, Green)
+        drawSeries({ it.third }, Red)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        buckets.forEach { bucket ->
+            Text(bucket.first.take(4), modifier = Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }
