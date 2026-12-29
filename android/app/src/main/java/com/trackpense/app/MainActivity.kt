@@ -2948,6 +2948,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         .groupBy { it.paymentMethod.ifBlank { "Not specified" } }
         .mapValues { entry -> totalOf(entry.value) }
         .toList().sortedByDescending { it.second ?: -1.0 }
+    val paymentMethodTotal = paymentMethodGroups.mapNotNull { it.second }.sum().coerceAtLeast(1.0)
     val weekdayGroups = java.time.DayOfWeek.values().map { day ->
         val items = periodTransactions.filter { item -> item.transactionType == "expense" &&
             runCatching { LocalDate.parse(item.transactionDate.take(10)).dayOfWeek == day }.getOrDefault(false) }
@@ -3092,6 +3093,8 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                             Box(Modifier.size(10.dp).background(chartPalette(index), CircleShape))
                             Spacer(Modifier.width(9.dp))
                             Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall)
+                            Text(amount?.let { String.format(Locale.getDefault(), "%.0f%%", it / totalCategorySpend * 100.0) } ?: "—", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.width(8.dp))
                             Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -3110,7 +3113,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                             Text(method, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                             Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.width(7.dp))
-                            Text(amount?.let { String.format(Locale.getDefault(), "%.0f%%", it / totalCategorySpend * 100.0) } ?: "—", color = Muted, style = MaterialTheme.typography.labelSmall)
+                            Text(amount?.let { String.format(Locale.getDefault(), "%.0f%%", it / paymentMethodTotal * 100.0) } ?: "—", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
