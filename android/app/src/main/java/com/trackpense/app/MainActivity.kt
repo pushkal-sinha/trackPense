@@ -3099,6 +3099,48 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
+            AnalyticsCard(title = "Payment method mix", subtitle = "How you paid · " + periodLabel) {
+                if (paymentMethodGroups.isEmpty()) Text("Payment method insights will appear when expenses include a payment method.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                else {
+                    DonutBreakdownChart(paymentMethodGroups.map { it.first to (it.second ?: 0.0) })
+                    paymentMethodGroups.forEachIndexed { index, (method, amount) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).background(chartPalette(index), CircleShape))
+                            Spacer(Modifier.width(9.dp))
+                            Text(method, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.width(7.dp))
+                            Text(amount?.let { String.format(Locale.getDefault(), "%.0f%%", it / totalCategorySpend * 100.0) } ?: "—", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            AnalyticsCard(title = "Spending by day of week", subtitle = "Which days tend to cost more · " + periodLabel) {
+                if (weekdayGroups.none { (it.second ?: 0.0) > 0.0 }) Text("Weekday patterns will appear after expenses are recorded.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                else SpendingDistributionBarChart(weekdayGroups.map { it.first to (it.second ?: 0.0) })
+            }
+        }
+        item {
+            AnalyticsCard(title = "Largest expenses", subtitle = "Your five highest individual expenses · " + periodLabel) {
+                if (largestExpenses.isEmpty()) Text("No expenses recorded for this period.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                else largestExpenses.forEachIndexed { index, expense ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(30.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+                            Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(expense.merchantOrPayee.ifBlank { expense.category }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(expense.category + " · " + expense.transactionDate.take(10), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                        Text(convertedAmounts[expense.transactionId]?.let { money.format(it) } ?: "Rate unavailable", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        item {
             AnalyticsCard(title = "Spending by account", subtitle = periodLabel) {
                 if (accountGroups.isEmpty()) Text("Account breakdown will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 else accountGroups.forEach { (account, amount) ->
@@ -3220,6 +3262,24 @@ private fun IncomeExpenseBarChart(buckets: List<Triple<String, Double, Double>>)
     }
 }
 
+@Composable
+private fun SpendingDistributionBarChart(items: List<Pair<String, Double>>) {
+    if (items.isEmpty()) return
+    val maxValue = items.maxOfOrNull { it.second }?.coerceAtLeast(1.0) ?: 1.0
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items.forEachIndexed { index, item ->
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.first, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    Text(String.format(Locale.getDefault(), "%.0f%%", item.second / items.sumOf { it.second }.coerceAtLeast(1.0) * 100.0), color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                Box(Modifier.fillMaxWidth().height(9.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)) {
+                    Box(Modifier.fillMaxWidth((item.second / maxValue).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(chartPalette(index), CircleShape))
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun InvestmentLineChart(values: List<Double>) {
     if (values.size < 2) return
