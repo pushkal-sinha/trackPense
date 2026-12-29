@@ -463,6 +463,8 @@ private fun TrackPenseApp(
     onResetAppData: (() -> Unit) -> Unit,
     onAppLockChange: (Boolean) -> Unit
 ) {
+    val darkTheme = themeMode == "Dark" || (themeMode == "System" && isSystemInDarkTheme())
+    val menuTextColor = if (darkTheme) MaterialTheme.colorScheme.onSurface else Color.Black
     var tab by remember { mutableStateOf(AppTab.HOME) }
     var activityAccount by remember { mutableStateOf<String?>(null) }
     var showNavigationMenu by remember { mutableStateOf(false) }
@@ -631,10 +633,17 @@ private fun TrackPenseApp(
                     tonalElevation = 4.dp,
                     windowInsets = WindowInsets.navigationBars
                 ) {
-                    NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") })
-                    NavigationBarItem(selected = tab == AppTab.INSIGHTS, onClick = { tab = AppTab.INSIGHTS }, icon = { Icon(Icons.Default.BarChart, contentDescription = "Analytics") }, label = { Text("Analytics") })
-                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Transactions") }, label = { Text("Transactions") })
-                    NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.INSIGHTS, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") })
+                    val navigationColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = menuTextColor,
+                        selectedTextColor = menuTextColor,
+                        unselectedIconColor = menuTextColor,
+                        unselectedTextColor = menuTextColor,
+                        indicatorColor = if (darkTheme) MaterialTheme.colorScheme.secondaryContainer else Color(0xFFE8E8E8)
+                    )
+                    NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") }, colors = navigationColors)
+                    NavigationBarItem(selected = tab == AppTab.INSIGHTS, onClick = { tab = AppTab.INSIGHTS }, icon = { Icon(Icons.Default.BarChart, contentDescription = "Analytics") }, label = { Text("Analytics") }, colors = navigationColors)
+                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Transactions") }, label = { Text("Transactions") }, colors = navigationColors)
+                    NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.INSIGHTS, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") }, colors = navigationColors)
                 }
             }
         },
@@ -710,7 +719,7 @@ private fun TrackPenseApp(
                                 Icon(
                                     tabIcon(item),
                                     contentDescription = item.label,
-                                    tint = if (selected) Green else Muted,
+                                    tint = menuTextColor,
                                     modifier = Modifier.size(21.dp)
                                 )
                                 if (tabletSidebarExpanded) {
@@ -718,7 +727,7 @@ private fun TrackPenseApp(
                                     Text(
                                         item.label,
                                         modifier = Modifier.weight(1f),
-                                        color = if (selected) Green else MaterialTheme.colorScheme.onSurface,
+                                        color = menuTextColor,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         maxLines = 1
                                     )
@@ -957,7 +966,7 @@ private fun TrackPenseApp(
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Your workspace", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Choose a section", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text("Choose a section", style = MaterialTheme.typography.bodySmall, color = menuTextColor)
                 }
             },
             text = {
@@ -976,12 +985,12 @@ private fun TrackPenseApp(
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(40.dp).background(if (selected) Green.copy(alpha = .12f) else MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(tabIcon(item), contentDescription = null, tint = if (selected) Green else Muted)
+                                    Icon(tabIcon(item), contentDescription = null, tint = menuTextColor)
                                 }
                                 Spacer(Modifier.width(13.dp))
-                                Text(item.label, modifier = Modifier.weight(1f), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = Green)
-                                else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Muted)
+                                Text(item.label, modifier = Modifier.weight(1f), color = menuTextColor, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = menuTextColor)
+                                else Icon(Icons.Default.ChevronRight, contentDescription = null, tint = menuTextColor)
                             }
                         }
                     }
