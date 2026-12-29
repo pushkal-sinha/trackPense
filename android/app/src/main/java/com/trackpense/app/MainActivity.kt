@@ -3154,28 +3154,9 @@ private fun DonutBreakdownChart(
 ) {
     var showAll by remember(items) { mutableStateOf(false) }
     if (items.isEmpty() || total <= 0.0) return
-    @Composable
-    fun DonutVisual(size: androidx.compose.ui.unit.Dp) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = (size.value * .16f).dp.toPx()
-                var start = -90f
-                items.forEachIndexed { index, item ->
-                    val sweep = (item.second.coerceAtLeast(0.0) / total * 360.0).toFloat()
-                    drawArc(chartPalette(index), start, sweep, false, style = Stroke(stroke))
-                    start += sweep
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("TOTAL", color = Muted, style = MaterialTheme.typography.labelSmall)
-                Text(items.size.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("items", color = Muted, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
     if (allowViewAll) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            DonutVisual(104.dp)
+            DonutChartVisual(items, total, 104.dp)
             Column(Modifier.weight(1f).padding(start = 7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items.take(3).forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
                 if (items.size > 3) TextButton(onClick = { showAll = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) { Text("View all " + items.size + " details") }
@@ -3183,7 +3164,7 @@ private fun DonutBreakdownChart(
         }
     } else {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            DonutVisual(220.dp)
+            DonutChartVisual(items, total, 220.dp)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items.forEachIndexed { index, (label, amount) -> DonutLegendRow(index, label, amount, total, money) }
             }
@@ -3199,6 +3180,26 @@ private fun DonutBreakdownChart(
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { DonutBreakdownChart(items, total, money, allowViewAll = false) }
             }
+        }
+    }
+}
+
+@Composable
+private fun DonutChartVisual(items: List<Pair<String, Double>>, total: Double, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = (size.value * .16f).dp.toPx()
+            var start = -90f
+            items.forEachIndexed { index, item ->
+                val sweep = (item.second.coerceAtLeast(0.0) / total * 360.0).toFloat()
+                drawArc(chartPalette(index), start, sweep, false, style = Stroke(stroke))
+                start += sweep
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("TOTAL", color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text(items.size.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("items", color = Muted, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
