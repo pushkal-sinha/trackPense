@@ -1778,86 +1778,6 @@ private fun HomeScreen(
                 }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Your money, at a glance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Cash flow and spending patterns", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text(currentMonthLabel, color = Muted, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Cash flow", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                                    Text("Income vs expenses · last 6 months", color = Muted, style = MaterialTheme.typography.labelSmall)
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Box(Modifier.size(7.dp).background(Green, CircleShape))
-                                        Text("Income", color = Muted, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Box(Modifier.size(7.dp).background(Red, CircleShape))
-                                        Text("Expense", color = Muted, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                            if (homeMonthlyTrend.isEmpty()) Text("Add transactions to see your cash-flow trend.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                            else IncomeExpenseBarChart(homeMonthlyTrend)
-                        }
-                    }
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Where your money goes", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                                Text("Top spending categories · $currentMonthLabel", color = Muted, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (homeCategorySpend.isEmpty()) Text("No expenses recorded this month yet.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                            else {
-                                DonutBreakdownChart(homeCategorySpend)
-                                homeCategorySpend.forEachIndexed { index, pair ->
-                                    val category = pair.first
-                                    val amount = pair.second
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(9.dp).background(chartPalette(index), CircleShape))
-                                        Spacer(Modifier.width(9.dp))
-                                        Text(category, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                        Text(displayAmount(amount), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("${(amount / homeCategoryTotal * 100).toInt()}%", color = Muted, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (accounts.isNotEmpty()) {
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Account balances", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                                    Text("Converted to $defaultCurrency", color = Muted, style = MaterialTheme.typography.labelSmall)
-                                }
-                                val maxAccountBalance = accounts.maxOfOrNull { (defaultCurrencyAccountBalances[it.accountId] ?: 0.0).coerceAtLeast(0.0) }?.coerceAtLeast(1.0) ?: 1.0
-                                accounts.take(4).forEachIndexed { index, account ->
-                                    val balance = if (account.accountId in defaultCurrencyBalanceUnavailable) null else defaultCurrencyAccountBalances[account.accountId]
-                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(account.accountName, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1)
-                                            Text(displayAmount(balance), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Box(Modifier.fillMaxWidth().height(7.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)) {
-                                            Box(Modifier.fillMaxWidth(((balance ?: 0.0).coerceAtLeast(0.0) / maxAccountBalance).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(chartPalette(index), CircleShape))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Recent activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -3057,6 +2977,9 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
+            PageHeader("Your money, at a glance", "Income, expenses and spending patterns · $periodLabel")
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("Income", periodIncome?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.ArrowDownward, Green, Modifier.weight(1f))
                 MetricCard("Expenses", periodExpenses?.let { money.format(it) } ?: "Rate unavailable", Icons.Default.ArrowUpward, Red, Modifier.weight(1f))
@@ -3087,17 +3010,11 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
                 if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 else {
-                    DonutBreakdownChart(categoryGroups.map { it.first to (it.second ?: 0.0) })
-                    categoryGroups.forEachIndexed { index, (category, amount) ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).background(chartPalette(index), CircleShape))
-                            Spacer(Modifier.width(9.dp))
-                            Text(category, Modifier.weight(1f), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall)
-                            Text(amount?.let { String.format(Locale.getDefault(), "%.0f%%", it / totalCategorySpend * 100.0) } ?: "—", color = Muted, style = MaterialTheme.typography.labelSmall)
-                            Spacer(Modifier.width(8.dp))
-                            Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+                    DonutBreakdownChart(
+                        items = categoryGroups.map { it.first to (it.second ?: 0.0) },
+                        total = totalCategorySpend,
+                        money = money
+                    )
                 }
             }
         }
@@ -3105,17 +3022,11 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             AnalyticsCard(title = "Payment method mix", subtitle = "How you paid · " + periodLabel) {
                 if (paymentMethodGroups.isEmpty()) Text("Payment method insights will appear when expenses include a payment method.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 else {
-                    DonutBreakdownChart(paymentMethodGroups.map { it.first to (it.second ?: 0.0) })
-                    paymentMethodGroups.forEachIndexed { index, (method, amount) ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(9.dp).background(chartPalette(index), CircleShape))
-                            Spacer(Modifier.width(9.dp))
-                            Text(method, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            Text(amount?.let { money.format(it) } ?: "Rate unavailable", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.width(7.dp))
-                            Text(amount?.let { String.format(Locale.getDefault(), "%.0f%%", it / paymentMethodTotal * 100.0) } ?: "—", color = Muted, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+                    DonutBreakdownChart(
+                        items = paymentMethodGroups.map { it.first to (it.second ?: 0.0) },
+                        total = paymentMethodTotal,
+                        money = money
+                    )
                 }
             }
         }
@@ -3196,23 +3107,50 @@ private fun chartPalette(index: Int): Color {
 }
 
 @Composable
-private fun DonutBreakdownChart(items: List<Pair<String, Double>>) {
-    val total = items.sumOf { it.second.coerceAtLeast(0.0) }
-    if (total <= 0.0) return
-    Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(176.dp)) {
-            val stroke = 25.dp.toPx()
-            var start = -90f
-            items.forEachIndexed { index, item ->
-                val sweep = (item.second.coerceAtLeast(0.0) / total * 360.0).toFloat()
-                drawArc(chartPalette(index), start, sweep, false, style = Stroke(stroke))
-                start += sweep
+private fun DonutBreakdownChart(
+    items: List<Pair<String, Double>>,
+    total: Double = items.sumOf { it.second.coerceAtLeast(0.0) },
+    money: NumberFormat = moneyFormat()
+) {
+    if (items.isEmpty() || total <= 0.0) return
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 18.dp.toPx()
+                var start = -90f
+                items.forEachIndexed { index, item ->
+                    val sweep = (item.second.coerceAtLeast(0.0) / total * 360.0).toFloat()
+                    drawArc(chartPalette(index), start, sweep, false, style = Stroke(stroke))
+                    start += sweep
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("TOTAL", color = Muted, style = MaterialTheme.typography.labelSmall)
+                Text(items.size.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("items", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("TOTAL SPEND", color = Muted, style = MaterialTheme.typography.labelSmall)
-            Text(items.size.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("categories", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items.forEachIndexed { index, (label, amount) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).background(chartPalette(index), CircleShape))
+                    Spacer(Modifier.width(7.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(money.format(amount), style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1)
+                    }
+                    Text(
+                        String.format(Locale.getDefault(), "%.0f%%", amount.coerceAtLeast(0.0) / total * 100.0),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }
