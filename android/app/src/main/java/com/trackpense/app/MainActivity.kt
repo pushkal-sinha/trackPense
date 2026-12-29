@@ -86,6 +86,7 @@ import kotlinx.coroutines.withContext
 @Volatile private var activeDefaultCurrency: String = "INR"
 
 private fun accentColor(name: String): Color = when (name) {
+    "Green" -> Color(0xFF245B45)
     "Blue" -> Color(0xFF3978D4)
     "Purple" -> Color(0xFF8860C9)
     "Amber" -> Color(0xFFC18425)
