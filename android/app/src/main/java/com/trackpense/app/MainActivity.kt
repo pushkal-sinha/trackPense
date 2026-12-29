@@ -3035,26 +3035,38 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
-            AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
-                if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                else {
-                    DonutBreakdownChart(
-                        items = categoryGroups.map { it.first to (it.second ?: 0.0) },
-                        total = totalCategorySpend,
-                        money = money
-                    )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val tabletWide = LocalConfiguration.current.screenWidthDp >= 700 && maxWidth >= 560.dp
+                val categoryCard: @Composable () -> Unit = {
+                    AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
+                        if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        else DonutBreakdownChart(
+                            items = categoryGroups.map { it.first to (it.second ?: 0.0) },
+                            total = totalCategorySpend,
+                            money = money
+                        )
+                    }
                 }
-            }
-        }
-        item {
-            AnalyticsCard(title = "Account mix", subtitle = "Expenses by funding account · " + periodLabel) {
-                if (paymentMethodGroups.isEmpty()) Text("Payment method insights will appear when expenses include a payment method.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                else {
-                    DonutBreakdownChart(
-                        items = paymentMethodGroups.map { it.first to (it.second ?: 0.0) },
-                        total = paymentMethodTotal,
-                        money = money
-                    )
+                val accountCard: @Composable () -> Unit = {
+                    AnalyticsCard(title = "Account mix", subtitle = "Expenses by funding account · " + periodLabel) {
+                        if (paymentMethodGroups.isEmpty()) Text("Account insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        else DonutBreakdownChart(
+                            items = paymentMethodGroups.map { it.first to (it.second ?: 0.0) },
+                            total = paymentMethodTotal,
+                            money = money
+                        )
+                    }
+                }
+                if (tabletWide) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.Top) {
+                        Box(Modifier.weight(1f)) { categoryCard() }
+                        Box(Modifier.weight(1f)) { accountCard() }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                        categoryCard()
+                        accountCard()
+                    }
                 }
             }
         }
