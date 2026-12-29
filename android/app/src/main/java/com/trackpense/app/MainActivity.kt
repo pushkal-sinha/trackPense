@@ -2931,15 +2931,29 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
     // Keep the savings calculation identical at Overall, Yearly and Monthly levels.
     val netSavings = if (periodIncome != null && periodExpenses != null) periodIncome - periodExpenses else null
     val savingsRate = if (periodIncome != null && periodExpenses != null && periodIncome > 0.0) netSavings!! / periodIncome * 100.0 else 0.0
-    val categoryGroups = periodTransactions.filter { it.transactionType == "expense" }
+    val allCategoryGroups = periodTransactions.filter { it.transactionType == "expense" }
         .groupBy { it.category.ifBlank { "Other" } }
-         .mapValues { entry -> totalOf(entry.value) }
-        .toList().sortedByDescending { it.second }.take(6)
+        .mapValues { entry -> totalOf(entry.value) }
+        .toList().sortedByDescending { it.second ?: -1.0 }
+    val categoryTotal = allCategoryGroups.mapNotNull { it.second }.sum()
+    val categoryGroups = allCategoryGroups.take(7).let { top ->
+        val remainder = allCategoryGroups.drop(7)
+        if (remainder.isEmpty()) top else top + ("Other categories" to remainder.mapNotNull { it.second }.takeIf { values -> values.size == remainder.size }?.sum())
+    }
     val accountGroups = periodTransactions.filter { it.transactionType == "expense" }
-        .groupBy { it.accountName.ifBlank { "Cash" } }
+        .groupBy { it.accountName.ifBlank { "Unassigned" } }
         .mapValues { entry -> totalOf(entry.value) }
         .toList().sortedByDescending { it.second ?: -1.0 }.take(5)
-
+    val paymentMethodGroups = periodTransactions.filter { it.transactionType == "expense" }
+        .groupBy { it.paymentMethod.ifBlank { "Not specified" } }
+        .mapValues { entry -> totalOf(entry.value) }
+        .toList().sortedByDescending { it.second ?: -1.0 }
+    val weekdayGroups = java.time.DayOfWeek.values().map { day ->
+        val items = periodTransactions.filter { item -> item.transactionType == "expense" &&
+            runCatching { LocalDate.parse(item.transactionDate.take(10)).dayOfWeek == day }.getOrDefault(false) }
+        day.getDisplayName(TextStyle.SHORT, Locale.getDefault()) to totalOf(items)
+    }
+    val largestExpenses = periodExpenseItems.sortedByDescending { convertedAmounts[it.transactionId] ?: -1.0 }.take(5)
     val trendBuckets: List<Triple<String, Double, Double>> = when (level) {
         "Yearly" -> (1..12).map { month ->
             val prefix = "%04d-%02d".format(selectedYear, month)
@@ -2965,7 +2979,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         }
     }
     val maxTrend = trendBuckets.maxOfOrNull { maxOf(it.second, it.third, abs(it.second - it.third)) }?.coerceAtLeast(1.0) ?: 1.0
-    val totalCategorySpend = categoryGroups.mapNotNull { it.second }.sum().coerceAtLeast(1.0)
+    val totalCategorySpend = categoryTotal.coerceAtLeast(1.0)
     val averageMonthlySpend = when (level) {
         "Monthly" -> periodExpenses ?: 0.0
         "Yearly" -> (periodExpenses ?: 0.0) / 12.0
