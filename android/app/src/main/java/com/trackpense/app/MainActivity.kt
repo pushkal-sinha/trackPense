@@ -3038,7 +3038,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val tabletWide = maxWidth >= 480.dp
                 val categoryCard: @Composable () -> Unit = {
-                    AnalyticsCard(title = "Top spending categories", subtitle = periodLabel) {
+                    AnalyticsCard(title = "Top spending categories", subtitle = periodLabel, modifier = Modifier.fillMaxHeight()) {
                         if (categoryGroups.isEmpty()) Text("Category insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         else DonutBreakdownChart(
                             items = categoryGroups.map { it.first to (it.second ?: 0.0) },
@@ -3048,7 +3048,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                     }
                 }
                 val accountCard: @Composable () -> Unit = {
-                    AnalyticsCard(title = "Account mix", subtitle = "Expenses by funding account · " + periodLabel) {
+                    AnalyticsCard(title = "Account mix", subtitle = "Expenses by funding account · " + periodLabel, modifier = Modifier.fillMaxHeight()) {
                         if (paymentMethodGroups.isEmpty()) Text("Account insights will appear after you record expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         else DonutBreakdownChart(
                             items = paymentMethodGroups.map { it.first to (it.second ?: 0.0) },
@@ -3058,9 +3058,13 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
                     }
                 }
                 if (tabletWide) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.weight(1f)) { categoryCard() }
-                        Box(Modifier.weight(1f)) { accountCard() }
+                    Row(
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(15.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(Modifier.weight(1f).fillMaxHeight()) { categoryCard() }
+                        Box(Modifier.weight(1f).fillMaxHeight()) { accountCard() }
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -3305,8 +3309,13 @@ private fun InvestmentLineChart(values: List<Double>) {
 }
 
 @Composable
-private fun AnalyticsCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
+private fun AnalyticsCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 AdaptiveCardText(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
