@@ -3180,6 +3180,10 @@ private fun RadialProgressIndicator(progress: Double, color: Color) {
 private fun IncomeExpenseBarChart(buckets: List<Triple<String, Double, Double>>) {
     if (buckets.isEmpty()) return
     val maxValue = buckets.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1.0)
+    val gridColor = Muted.copy(alpha = .16f)
+    val incomeColor = Green
+    val expenseColor = Red
+    val labelColor = Muted
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(Modifier.fillMaxWidth().height(176.dp)) {
             val left = 8.dp.toPx()
@@ -3190,19 +3194,19 @@ private fun IncomeExpenseBarChart(buckets: List<Triple<String, Double, Double>>)
             val barWidth = (slot * .28f).coerceAtMost(18.dp.toPx())
             repeat(4) { index ->
                 val y = top + chartHeight * index / 3f
-                drawLine(Muted.copy(alpha = .16f), androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(size.width - left, y), 1.dp.toPx())
+                drawLine(gridColor, androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(size.width - left, y), 1.dp.toPx())
             }
             buckets.forEachIndexed { index, bucket ->
                 val center = left + slot * (index + .5f)
                 val incomeHeight = (bucket.second / maxValue).toFloat() * chartHeight
                 val expenseHeight = (bucket.third / maxValue).toFloat() * chartHeight
-                drawRoundRect(Green, androidx.compose.ui.geometry.Offset(center - barWidth - 2.dp.toPx(), bottom - incomeHeight), androidx.compose.ui.geometry.Size(barWidth, incomeHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
-                drawRoundRect(Red, androidx.compose.ui.geometry.Offset(center + 2.dp.toPx(), bottom - expenseHeight), androidx.compose.ui.geometry.Size(barWidth, expenseHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                drawRoundRect(incomeColor, androidx.compose.ui.geometry.Offset(center - barWidth - 2.dp.toPx(), bottom - incomeHeight), androidx.compose.ui.geometry.Size(barWidth, incomeHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                drawRoundRect(expenseColor, androidx.compose.ui.geometry.Offset(center + 2.dp.toPx(), bottom - expenseHeight), androidx.compose.ui.geometry.Size(barWidth, expenseHeight), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             buckets.forEach { bucket ->
-                Text(bucket.first.take(4), modifier = Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Text(bucket.first.take(4), modifier = Modifier.weight(1f), color = labelColor, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
         }
     }
@@ -3214,22 +3218,24 @@ private fun InvestmentLineChart(values: List<Double>) {
     val minValue = values.minOrNull() ?: 0.0
     val maxValue = values.maxOrNull() ?: 1.0
     val range = (maxValue - minValue).coerceAtLeast(1.0)
+    val gridColor = Muted.copy(alpha = .18f)
+    val lineColor = Green
     Canvas(Modifier.fillMaxWidth().height(150.dp)) {
         val pad = 12.dp.toPx()
         val width = size.width - pad * 2
         val height = size.height - pad * 2
         repeat(3) { index ->
             val y = pad + height * index / 2f
-            drawLine(Muted.copy(alpha = .18f), androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(size.width - pad, y), 1.dp.toPx())
+            drawLine(gridColor, androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(size.width - pad, y), 1.dp.toPx())
         }
         val path = Path()
         values.forEachIndexed { index, value ->
             val x = pad + width * index / (values.size - 1).toFloat()
             val y = pad + height * (1f - ((value - minValue) / range).toFloat())
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            drawCircle(Green, 3.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+            drawCircle(lineColor, 3.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
         }
-        drawPath(path, Green, style = Stroke(3.dp.toPx()))
+        drawPath(path, lineColor, style = Stroke(3.dp.toPx()))
     }
 }
 
