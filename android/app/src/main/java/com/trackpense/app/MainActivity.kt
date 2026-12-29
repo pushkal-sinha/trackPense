@@ -3178,7 +3178,10 @@ private fun DonutBreakdownChart(
                     IconButton(onClick = { showAll = false }) { Icon(Icons.Default.Close, contentDescription = "Close") }
                 }
                 Spacer(Modifier.height(12.dp))
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { DonutBreakdownChart(items, total, money, allowViewAll = false) }
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) { DonutBreakdownChart(items, total, money, allowViewAll = false) }
             }
         }
     }
@@ -3187,7 +3190,7 @@ private fun DonutBreakdownChart(
 @Composable
 private fun DonutChartVisual(items: List<Pair<String, Double>>, total: Double, size: androidx.compose.ui.unit.Dp) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().padding((size.value * .08f).dp)) {
             val stroke = (size.value * .16f).dp.toPx()
             var start = -90f
             items.forEachIndexed { index, item ->
