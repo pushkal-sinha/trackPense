@@ -995,6 +995,8 @@ private fun TrackPenseApp(
         SetupWizard(
             initialName = profileName,
             dao = dao,
+            initialDefaultCurrency = defaultCurrency,
+            onDefaultCurrencyChange = onDefaultCurrencyChange,
             workbookStatus = workbookStatus,
             onChooseFolder = onChooseFolder,
             onChooseExistingWorkbook = onChooseExistingWorkbook,
@@ -3313,6 +3315,8 @@ private fun CombinedDateTimePickerDialog(
 private fun SetupWizard(
     initialName: String,
     dao: TrackPenseDao,
+    initialDefaultCurrency: String,
+    onDefaultCurrencyChange: (String) -> Unit,
     workbookStatus: String,
     onChooseFolder: () -> Unit,
     onChooseExistingWorkbook: () -> Unit,
@@ -3324,6 +3328,7 @@ private fun SetupWizard(
     val scope = rememberCoroutineScope()
     var step by remember { mutableIntStateOf(if (workbookStatus.startsWith("Choose a folder")) 0 else 1) }
     var name by remember { mutableStateOf(initialName) }
+    var defaultCurrency by remember { mutableStateOf(initialDefaultCurrency) }
     var accountName by remember { mutableStateOf("") }
     var bank by remember { mutableStateOf("") }
     var opening by remember { mutableStateOf("") }
@@ -3380,6 +3385,8 @@ private fun SetupWizard(
                     1 -> {
                         Text("What should we call you? This name will appear in the app and be saved in your workbook.")
                         OutlinedTextField(name, { name = it; message = "" }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Text("Choose your default currency. All dashboard totals and reports will use this currency.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        CurrencyField(defaultCurrency, { defaultCurrency = it })
                         if (message.isNotBlank()) Text(message, color = Red, style = MaterialTheme.typography.bodySmall)
                     }
                     2 -> {
@@ -3474,7 +3481,13 @@ private fun SetupWizard(
                         message = "Choose an existing workbook or create a new one."
                     } else if (step == 1) {
                         if (name.isBlank()) message = "Your name is required."
-                        else { onNameSaved(name.trim()); onProfileSaved(); step++; message = "" }
+                        else {
+                            onNameSaved(name.trim())
+                            onDefaultCurrencyChange(defaultCurrency)
+                            onProfileSaved()
+                            step++
+                            message = ""
+                        }
                     } else if (step < 5) { step++; message = "" }
                     else { onAppLockChange(enableLock); onComplete() }
                 }) { Text(if (step == 5) "Finish" else "Continue") }
