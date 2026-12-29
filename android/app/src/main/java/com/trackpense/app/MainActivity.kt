@@ -1862,6 +1862,30 @@ private fun HomeScreen(
 }
 
 @Composable
+private fun AdaptiveCardText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    fontWeight: FontWeight? = null,
+    minFontSize: androidx.compose.ui.unit.TextUnit = 10.sp
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val baseSize = style.fontSize.takeIf { it.isSp }?.value ?: 16f
+        val estimatedSize = if (text.isBlank()) baseSize else maxWidth.value / (text.length * 0.56f)
+        val fittedSize = estimatedSize.coerceIn(minFontSize.value, baseSize).sp
+        Text(
+            text = text,
+            style = style.copy(fontSize = fittedSize),
+            color = color,
+            fontWeight = fontWeight,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
 private fun MetricCard(title: String, value: String, icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
     Card(
         modifier,
@@ -1881,9 +1905,9 @@ private fun MetricCard(title: String, value: String, icon: ImageVector, tint: Co
                 ) {
                     Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
                 }
-                Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                AdaptiveCardText(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
             }
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            AdaptiveCardText(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -2864,8 +2888,14 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
         .groupBy { it.accountName.ifBlank { "Unassigned" } }
         .mapValues { entry -> totalOf(entry.value) }
         .toList().sortedByDescending { it.second ?: -1.0 }.take(5)
+    // Expense entry currently records the funding account, not a separate payment-method field.
+    // Use the selected account so this breakdown reflects real transaction data.
     val paymentMethodGroups = periodTransactions.filter { it.transactionType == "expense" }
-        .groupBy { it.paymentMethod.ifBlank { "Not specified" } }
+        .groupBy { transaction ->
+            transaction.accountName.trim().ifBlank {
+                accounts.firstOrNull { it.accountId == transaction.accountId }?.accountName?.trim().orEmpty()
+            }.ifBlank { "Unassigned account" }
+        }
         .mapValues { entry -> totalOf(entry.value) }
         .toList().sortedByDescending { it.second ?: -1.0 }
     val paymentMethodTotal = paymentMethodGroups.mapNotNull { it.second }.sum().coerceAtLeast(1.0)
@@ -3019,7 +3049,7 @@ private fun InsightsScreen(modifier: Modifier, transactions: List<TransactionEnt
             }
         }
         item {
-            AnalyticsCard(title = "Payment method mix", subtitle = "How you paid · " + periodLabel) {
+            AnalyticsCard(title = "Account mix", subtitle = "Expenses by funding account · " + periodLabel) {
                 if (paymentMethodGroups.isEmpty()) Text("Payment method insights will appear when expenses include a payment method.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 else {
                     DonutBreakdownChart(
@@ -3253,8 +3283,8 @@ private fun AnalyticsCard(title: String, subtitle: String, content: @Composable 
     Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = cardSurfaceColor())) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall)
+                AdaptiveCardText(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                AdaptiveCardText(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             content()
         }
