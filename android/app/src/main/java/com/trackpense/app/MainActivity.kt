@@ -3318,6 +3318,8 @@ private fun IncomeExpenseLineChart(buckets: List<Triple<String, Double, Double>>
     if (buckets.isEmpty()) return
     val maxValue = buckets.maxOf { maxOf(it.second, it.third) }.coerceAtLeast(1.0)
     val gridColor = Muted.copy(alpha = .16f)
+    val incomeColor = Green
+    val expenseColor = Red
     Canvas(Modifier.fillMaxWidth().height(176.dp)) {
         val padX = 12.dp.toPx()
         val padY = 10.dp.toPx()
@@ -3341,8 +3343,8 @@ private fun IncomeExpenseLineChart(buckets: List<Triple<String, Double, Double>>
                 drawCircle(color, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
             }
         }
-        drawSeries({ it.second }, Green)
-        drawSeries({ it.third }, Red)
+        drawSeries({ it.second }, incomeColor)
+        drawSeries({ it.third }, expenseColor)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         buckets.forEach { bucket ->
