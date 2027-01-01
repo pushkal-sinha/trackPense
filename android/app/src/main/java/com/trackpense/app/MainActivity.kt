@@ -521,7 +521,7 @@ private fun TrackPenseApp(
                             notes = transactionNotes, isRecurring = true, recurrenceRule = current.recurringId
                         ))
                         val next = nextOccurrence(due, current.recurrenceFrequency, current.recurrenceDay, LocalDate.parse(current.startDate).monthValue)
-                        current = current.copy(nextDueDate = next.toString(), isActive = current.endDate == null || !next.isAfter(LocalDate.parse(current.endDate)), updatedAt = stamp)
+                        current = current.copy(nextDueDate = next.toString(), isActive = current.endDate?.let { !next.isAfter(LocalDate.parse(it)) } ?: true, updatedAt = stamp)
                         dao.insertRecurringTransaction(current)
                         due = next
                         recurringCatchUpProgress++
