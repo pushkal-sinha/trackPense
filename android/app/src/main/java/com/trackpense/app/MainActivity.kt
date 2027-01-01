@@ -643,13 +643,27 @@ private fun TrackPenseApp(
                     )
                     NavigationBarItem(selected = tab == AppTab.HOME, onClick = { tab = AppTab.HOME }, icon = { Icon(Icons.Default.Home, contentDescription = "Home") }, label = { Text("Home") }, colors = navigationColors)
                     NavigationBarItem(selected = tab == AppTab.INSIGHTS, onClick = { tab = AppTab.INSIGHTS }, icon = { Icon(Icons.Default.BarChart, contentDescription = "Analytics") }, label = { Text("Analytics") }, colors = navigationColors)
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = { showEntry = true },
+                        icon = {
+                            Box(
+                                Modifier.size(40.dp).background(Green, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "Add transaction", tint = Color.White)
+                            }
+                        },
+                        label = { Text("Add") },
+                        colors = navigationColors
+                    )
                     NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Transactions") }, label = { Text("Transactions") }, colors = navigationColors)
                     NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.INSIGHTS, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") }, colors = navigationColors)
                 }
             }
         },
         floatingActionButton = {
-            if (tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS && tab != AppTab.RECURRING) {
+            if (tabletLayout && tab != AppTab.SETTINGS && tab != AppTab.ASSETS && tab != AppTab.INVESTMENTS && tab != AppTab.DEBTS && tab != AppTab.RECURRING) {
                 FloatingActionButton(onClick = { showEntry = true }, containerColor = Green, contentColor = Color.White) {
                     Icon(Icons.Default.Add, contentDescription = "Add transaction")
                 }
