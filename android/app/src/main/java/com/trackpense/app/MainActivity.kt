@@ -1435,7 +1435,7 @@ private fun RecurringTransactionDialog(
                         }
                     }
                     if (externalTransfer) {
-                        OutlinedTextField(target.removePrefix("External:").trim(), { target = it },
+                        OutlinedTextField(target.removePrefix("External: "), { target = it },
                             label = { Text("Recipient name") }, placeholder = { Text("e.g. Dad") },
                             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
                         Text("External transfers reduce your remaining money but are not counted as expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
