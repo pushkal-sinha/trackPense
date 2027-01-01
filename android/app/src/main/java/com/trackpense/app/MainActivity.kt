@@ -657,7 +657,7 @@ private fun TrackPenseApp(
                         label = { Text("Add") },
                         colors = navigationColors
                     )
-                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Transactions") }, label = { Text("Transactions", maxLines = 1, softWrap = false, fontSize = 10.sp, letterSpacing = (-0.35).sp) }, colors = navigationColors)
+                    NavigationBarItem(selected = tab == AppTab.ACTIVITY, onClick = { tab = AppTab.ACTIVITY }, icon = { Icon(Icons.Default.ReceiptLong, contentDescription = "Transactions") }, label = { Text("Transactions", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = (-0.45).sp)) }, colors = navigationColors)
                     NavigationBarItem(selected = tab !in listOf(AppTab.HOME, AppTab.INSIGHTS, AppTab.ACTIVITY), onClick = { showNavigationMenu = true }, icon = { Icon(Icons.Default.Menu, contentDescription = "More sections") }, label = { Text("More") }, colors = navigationColors)
                 }
             }
