@@ -493,6 +493,7 @@ object WorkbookSync {
                         val stamp = if (legacyRecurringLayout) "" else row.string(11)
                         val startDate = if (legacyRecurringLayout) nextDate else row.date(13).ifBlank { nextDate }
                         val targetAccount = if (legacyRecurringLayout) "" else row.string(14)
+                        val endDate = if (legacyRecurringLayout) null else row.date(16).ifBlank { null }
                         val recurringNotes = if (legacyRecurringLayout) row.string(6).ifBlank { name } else name
                         val snapshotValues = listOf(type, amount.toString(), currency,
                             accountName, category, recurringNotes, startDate, nextDate, frequencyType, day.toString(),
@@ -500,7 +501,7 @@ object WorkbookSync {
                         val legacySnapshotValues = listOf(type, amount.toString(), currency,
                             accountName, category, recurringNotes, startDate, nextDate, day.toString(),
                             active.toString(), targetAccount, investmentId.orEmpty(), investmentName)
-                        val currentHash = hash(snapshotValues)
+                        val currentHash = hash(if (endDate == null) snapshotValues else snapshotValues + endDate)
                         val snapshot = if (legacyRecurringLayout) "" else row.string(12)
                         if (legacyRecurringLayout || row.string(10).isBlank()) {
                             row.text(10, id); row.text(11, LocalDateTime.now().toString()); row.text(12, currentHash)
@@ -518,7 +519,7 @@ object WorkbookSync {
                                 accountId = localAccounts.values.firstOrNull { it.accountName.equals(accountName, true) }?.accountId ?: "default",
                                 accountName = accountName, category = category.ifBlank { "Other" },
                                 notes = recurringNotes, startDate = startDate, nextDueDate = nextDate, recurrenceDay = day,
-                                recurrenceFrequency = frequencyType, recurrenceTime = recurrenceTime,
+                                recurrenceFrequency = frequencyType, recurrenceTime = recurrenceTime, endDate = endDate,
                                 targetAccount = targetAccount, investmentId = investmentId, investmentName = investmentName,
                                 isActive = active, createdAt = old?.createdAt ?: now, updatedAt = now
                             )
@@ -839,7 +840,7 @@ object WorkbookSync {
         ensureHeader(book.getSheet("Yearly Report"), 2, listOf("Metric","Value"))
         ensureHeader(book.getSheet("Category Analysis"), 2, listOf("Category","Expense Total (₹)"))
         ensureHeader(book.getSheet("Net Worth"), 2, listOf("Asset","Category","Current Value (₹)","Notes"))
-        ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account","Recurrence Time (HH:mm)"))
+        ensureHeader(book.getSheet("Recurring"), 2, listOf("Name","Category","Amount (₹)","Currency","Frequency","Next Date","Account","Status / Type","Investment ID","Investment Name","TrackPense ID","Updated At","Snapshot","Start Date","Target Account","Recurrence Time (HH:mm)","End Date"))
     }
 
     private fun ensureSheets(book: Workbook) {
@@ -1421,11 +1422,11 @@ object WorkbookSync {
             row.text(7, "${item.transactionType} · ${if (item.isActive) "Active" else "Paused"}")
             row.text(8, item.investmentId.orEmpty()); row.text(9, item.investmentName)
             row.text(10, item.recurringId); row.text(11, item.updatedAt)
-            row.text(13, item.startDate); row.text(14, item.targetAccount); row.text(15, item.recurrenceTime)
+            row.text(13, item.startDate); row.text(14, item.targetAccount); row.text(15, item.recurrenceTime); row.text(16, item.endDate.orEmpty())
             row.text(12, hash(listOf(item.transactionType, item.amount.toString(), item.currency,
                 item.accountName, item.category, row.string(0), item.startDate, item.nextDueDate,
                 item.recurrenceFrequency, item.recurrenceDay.toString(), item.isActive.toString(), item.targetAccount,
-                item.investmentId.orEmpty(), item.investmentName, item.recurrenceTime)))
+                item.investmentId.orEmpty(), item.investmentName, item.recurrenceTime) + listOfNotNull(item.endDate)))
         }
     }
 
