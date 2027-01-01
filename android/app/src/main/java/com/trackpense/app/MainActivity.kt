@@ -508,7 +508,7 @@ private fun TrackPenseApp(
                     var current = pair.first
                     repeat(pair.second) {
                         val stamp = LocalDateTime.now().toString()
-                        val transactionNotes = if (current.transactionType == "transfer") "To: " + current.targetAccount + " · " + current.notes else current.notes
+                        val transactionNotes = if (current.transactionType == "transfer") transferNotes(current.targetAccount, current.notes) else current.notes
                         val linkedInvestmentId = if (current.transactionType == "investment") ensureInvestmentHolding(dao, current.investmentId, current.category, current.currency, due.toString(), stamp, current.investmentName) else null
                         dao.insertTransaction(TransactionEntity(
                             transactionId = current.recurringId + "_" + due.toString(),
@@ -1299,6 +1299,7 @@ private fun RecurringTransactionDialog(
     }
     var account by remember(initial?.recurringId) { mutableStateOf(initial?.accountName ?: accounts.firstOrNull()?.accountName.orEmpty()) }
     var target by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount ?: accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()) }
+    var externalTransfer by remember(initial?.recurringId) { mutableStateOf(initial?.targetAccount?.startsWith("External:") == true) }
     var dateTime by remember(initial?.recurringId) {
         mutableStateOf(
             LocalDateTime.of(
@@ -1323,7 +1324,7 @@ private fun RecurringTransactionDialog(
         )
     }
     val validAmount = amount.toDoubleOrNull()?.let { it > 0.0 } == true
-    val validAccount = accounts.any { it.accountName == account } && (type != "transfer" || (target.isNotBlank() && target != account))
+    val validAccount = accounts.any { it.accountName == account } && (type != "transfer" || (target.isNotBlank() && (externalTransfer || target != account)))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "New recurring transaction" else "Edit recurring transaction") },
@@ -1425,6 +1426,20 @@ private fun RecurringTransactionDialog(
                     }
                 }
                 if (type == "transfer") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to "My account", true to "Someone else").forEach { (external, label) ->
+                            FilterChip(selected = externalTransfer == external, onClick = {
+                                externalTransfer = external
+                                target = if (external) "" else accounts.firstOrNull { it.accountName != account }?.accountName.orEmpty()
+                            }, label = { Text(label) })
+                        }
+                    }
+                    if (externalTransfer) {
+                        OutlinedTextField(target.removePrefix("External:").trim(), { target = it },
+                            label = { Text("Recipient name") }, placeholder = { Text("e.g. Dad") },
+                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), singleLine = true)
+                        Text("External transfers reduce your remaining money but are not counted as expenses.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    } else {
                     ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = it }) {
                         OutlinedTextField(target, {}, readOnly = true, label = { Text("To account") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) }, modifier = Modifier.menuAnchor().fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                         ExposedDropdownMenu(
@@ -1438,6 +1453,7 @@ private fun RecurringTransactionDialog(
                         ) {
                             accounts.filter { it.accountName != account }.forEach { a -> DropdownMenuItem(text = { Text(a.accountName) }, colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.onSurface), onClick = { target = a.accountName; targetExpanded = false }) }
                         }
+                    }
                     }
                 }
                 ExposedDropdownMenuBox(expanded = frequencyExpanded, onExpandedChange = { frequencyExpanded = it }) {
@@ -1493,7 +1509,7 @@ private fun RecurringTransactionDialog(
                         currency = currency,
                         accountId = accounts.firstOrNull { it.accountName == account }?.accountId ?: "default",
                         accountName = account,
-                        targetAccount = if (type == "transfer") target else "",
+                        targetAccount = if (type == "transfer") if (externalTransfer) "External: " + target.removePrefix("External:").trim() else target else "",
                         category = category.trim(),
                         notes = note.trim(),
                         startDate = start.toString(),
