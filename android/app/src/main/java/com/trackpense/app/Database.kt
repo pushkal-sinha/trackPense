@@ -149,6 +149,7 @@ data class RecurringTransactionEntity(
     val recurrenceDay: Int,
     val recurrenceFrequency: String = "monthly",
     val recurrenceTime: String = "09:00",
+    val endDate: String? = null,
     val investmentId: String? = null,
     val investmentName: String = "",
     val isActive: Boolean = true,
@@ -294,7 +295,7 @@ interface TrackPenseDao {
 
 @Database(
     entities = [TransactionEntity::class, AccountEntity::class, AssetEntity::class, InvestmentEntity::class, DebtEntity::class, InvestmentValuationEntity::class, DebtValuationEntity::class, DeletedTransactionEntity::class, DeletedAccountEntity::class, DeletedInvestmentEntity::class, DeletedRecurringEntity::class, RecurringTransactionEntity::class],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class TrackPenseDatabase : RoomDatabase() {
@@ -400,6 +401,11 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE recurring_transactions ADD COLUMN recurrenceTime TEXT NOT NULL DEFAULT '09:00'")
             }
         }
+        private val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE recurring_transactions ADD COLUMN endDate TEXT")
+            }
+        }
         private val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("CREATE TABLE IF NOT EXISTS deleted_recurring (recurringId TEXT NOT NULL PRIMARY KEY, deletedAt TEXT NOT NULL)")
@@ -414,7 +420,7 @@ abstract class TrackPenseDatabase : RoomDatabase() {
                     context.applicationContext,
                     TrackPenseDatabase::class.java,
                     "trackpense.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).build().also { INSTANCE = it }
             }
     }
 }
